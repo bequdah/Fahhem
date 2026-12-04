@@ -84,3 +84,49 @@
 - هل مطلوب عرض eLearning والوجه والصوت؟
 - ما قالب ملف الأسماء وأرقام الطلاب والمشرف؟
 - ما مواعيد التسليم الرسمية؟
+
+## Findings from Graduation Project Requirements and Tools Guide
+
+تمت مراجعة الملف:
+`Graduation_Project_Requirements_and_Tools_Guide.docx`
+
+### متطلبات تبدو أساسية للمشروع
+
+- بناء MVP فعلي يثبت الفكرة الأساسية.
+- وجود Web API خلفي وظيفي.
+- استخدام GitHub لإدارة الكود والإصدارات.
+- استخدام GitHub Actions للـ CI/CD.
+- استخدام Docker لتغليف التطبيق وتشغيله.
+- توثيق المشروع، طريقة التشغيل، الـ API، وقرارات اختيار التقنية.
+- فصل بيئة التطوير أو pre-production عن بيئة production قدر الإمكان.
+- إضافة اختبارات وظيفية واختبارات غير وظيفية، مثل الأداء أو جودة الكود أو الأمان.
+- إضافة API documentation باستخدام Swagger أو OpenAPI أو Postman.
+- استخدام GitHub Projects أو Jira لإدارة المهام والمراحل.
+
+### متطلبات مذكورة كاختيارية أو غير محسومة
+
+- Identity Management مثل Azure Entra ID.
+- Cloud-native function مثل Azure Functions أو AWS Lambda.
+- النشر السحابي على Azure أو AWS.
+
+الملف يصف Identity Management وCloud-Native Services كاختيارية في أكثر من موضع، لكنه يذكر في شرح الـ MVP أن النظام قد يتضمن authentication ومكوّنًا serverless. لذلك لا نعتمدها نهائيًا قبل سؤال المشرف أو مراجعة rubric المساق.
+
+### تأثير ذلك على Fahhem
+
+المعمارية المقترحة يجب أن تحتوي على Backend API واضح حتى لو كان التطبيق في البداية بسيطًا. مثال ذلك endpoints للملفات، السلايدات، الشرح، المحادثة، الاختبارات، والتقدم.
+
+سنجهز المشروع من البداية بحيث يمكن إضافة authentication أو serverless function لاحقًا بدون إعادة بناء التطبيق كاملًا، لكن لن نضيف خدمة سحابية أو تكلفة مدفوعة قبل التأكد من ضرورتها.
+
+### أدلة يجب تجهيزها لاحقًا
+
+- رابط GitHub منظم مع README وcommits واضحة.
+- GitHub Actions workflow للـ build والاختبارات.
+- اختبار وظيفي واحد على الأقل.
+- اختبار غير وظيفي واحد على الأقل.
+- Dockerfile وتشغيل محلي داخل container.
+- Docker image أو تعليمات deployment حسب المطلوب.
+- API documentation.
+- User guide وdeployment guide.
+- GitHub Projects أو Jira مع milestones وtasks.
+- README badges لحالة build/test إذا طلبها التقييم.
+- Demo للفكرة والـ MVP والـ workflow الكامل.
