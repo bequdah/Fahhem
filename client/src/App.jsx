@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+import { extractTextFromImage } from './services/ocrService';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-async function readPdf(file) {
+async function readPdf(file, onOcrProgress) {
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   const slides = [];
 
@@ -19,7 +20,8 @@ async function readPdf(file) {
 
     await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
     const textContent = await page.getTextContent();
-    const text = textContent.items.map((item) => item.str).join(' ').replace(/\s+/g, ' ').trim();
+    let text = textContent.items.map((item) => item.str).join(' ').replace(/\s+/g, ' ').trim();
+    if (!text) text = await extractTextFromImage(canvas, onOcrProgress);
 
     slides.push({
       number: pageNumber,
@@ -31,19 +33,23 @@ async function readPdf(file) {
   return slides;
 }
 
-function readImage(file) {
-  return new Promise((resolve, reject) => {
+async function readImage(file, onOcrProgress) {
+  const image = await new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve([{ number: 1, image: reader.result, text: '' }]);
+    reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(new Error('تعذر قراءة الصورة.'));
     reader.readAsDataURL(file);
   });
+
+  const text = await extractTextFromImage(image, onOcrProgress);
+  return [{ number: 1, image, text }];
 }
 
 function App() {
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
 
   const currentSlide = slides[currentIndex];
@@ -68,7 +74,10 @@ function App() {
 
     setIsLoading(true);
     try {
-      const loadedSlides = isPdf ? await readPdf(file) : await readImage(file);
+      setOcrProgress(0);
+      const loadedSlides = isPdf
+        ? await readPdf(file, setOcrProgress)
+        : await readImage(file, setOcrProgress);
       setSlides(loadedSlides);
       setCurrentIndex(0);
     } catch (loadError) {
@@ -106,7 +115,7 @@ function App() {
           <img className="slide-image" src={currentSlide.image} alt={`Slide ${currentSlide.number}`} />
           <div className="slide-text" dir="auto">
             <strong>النص المستخرج</strong>
-            <p>{currentSlide.text || 'لا يوجد نص قابل للاستخراج. سنضيف OCR في المرحلة التالية.'}</p>
+            <p>{currentSlide.text || 'لم يتم العثور على نص قابل للقراءة.'}</p>
           </div>
         </section>
       </main>
@@ -122,7 +131,7 @@ function App() {
           افهم سلايداتك بطريقة أوضح، خطوة خطوة.
         </p>
         <label className="primary-button upload-button">
-          {isLoading ? 'جاري تجهيز الملف...' : 'ارفع أول سلايد'}
+          {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'ارفع أول سلايد'}
           <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading} />
         </label>
         {error && <p className="error-message" role="alert">{error}</p>}
