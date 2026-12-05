@@ -51,8 +51,7 @@ input[type="file"] { display: none; }
 .reader-page { min-height: 100vh; padding: 28px; background: #0b1020; }
 .document-meta { width: min(1100px, 100%); margin: 0 auto 24px; padding: 0 0 12px; display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid #ffffff1a; color: #d7deef; }
 .document-meta span { overflow: hidden; font-size: 0.95rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.brand-name { overflow: visible !important; color: #f3f5fb; font-size: 1.25rem !important; font-weight: 800 !important; letter-spacing: 0.08em; }
-.brand-name span { color: #8190f4; }
+.fahhem-wordmark { display: block; width: min(420px, 100%); height: auto; }
 .document-meta small { flex-shrink: 0; color: #7f8aa5; font-size: 0.75rem; }
 .reader-card { width: min(1100px, 100%); margin: auto; padding: 0; border: 0; background: transparent; }
 .slide-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; color: #c2cbe2; }

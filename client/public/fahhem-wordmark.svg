@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 300" role="img" aria-labelledby="title desc">
+  <title id="title">FAHHEM</title>
+  <desc id="desc">FAHHEM wordmark with navy letters and pink gradient H letters.</desc>
+  <defs>
+    <linearGradient id="hhGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#A81779" />
+      <stop offset="50%" stop-color="#F56BB5" />
+      <stop offset="100%" stop-color="#A81779" />
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="300" fill="#FFFFFF" />
+  <g font-family="Sora, Arial, sans-serif" font-size="250" font-weight="800" letter-spacing="-8">
+    <text x="64" y="238" fill="#102A50">FA</text>
+    <text x="535" y="238" fill="url(#hhGradient)">HH</text>
+    <text x="1010" y="238" fill="#102A50">EM</text>
+  </g>
+</svg>
