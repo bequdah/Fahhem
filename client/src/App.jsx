@@ -51,7 +51,6 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
-  const [fileName, setFileName] = useState('');
 
   const currentSlide = slides[currentIndex];
 
@@ -81,7 +80,6 @@ function App() {
         : await readImage(file, setOcrProgress);
       setSlides(loadedSlides);
       setCurrentIndex(0);
-      setFileName(file.name);
     } catch (loadError) {
       setSlides([]);
       setError(loadError.message || 'تعذر معالجة الملف.');
@@ -94,7 +92,7 @@ function App() {
     return (
       <main className="reader-page">
         <header className="document-meta" aria-label="معلومات الملف">
-          <span>{fileName}</span>
+          <span>Fahhem</span>
           <small>{slides.length} pages</small>
         </header>
 
