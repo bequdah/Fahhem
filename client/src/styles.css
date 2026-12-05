@@ -61,10 +61,10 @@ input[type="file"] { display: none; }
 .document-page.selected { border-color: #7185f0; box-shadow: 0 0 0 4px #7185f033, 0 8px 22px #00000045; }
 .slide-image { display: block; width: 100%; max-width: none; margin: 0 auto; object-fit: contain; border-radius: 7px; }
 .slide-canvas { position: relative; line-height: 0; }
-.text-layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; line-height: 1; text-align: initial; transform-origin: 0 0; user-select: text; pointer-events: auto; cursor: text; opacity: 0.01; }
+.text-layer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial; transform-origin: 0 0; user-select: text; cursor: text; opacity: 0.01; }
 .text-layer ::selection { background: #4f73d688; }
-.page-label { position: absolute; z-index: 3; top: 10px; left: 10px; min-width: 28px; padding: 4px 8px; border-radius: 7px; color: #e8eefc; background: #080c18cc; font-size: 0.75rem; }
-.copy-slide-button { position: absolute; z-index: 3; right: 10px; bottom: 10px; padding: 7px 10px; border: 1px solid #ffffff33; border-radius: 7px; color: #ffffff; background: #0b1020dd; font-size: 0.75rem; opacity: 0; transition: opacity 160ms ease; }
+.page-label { position: absolute; top: 10px; left: 10px; min-width: 28px; padding: 4px 8px; border-radius: 7px; color: #e8eefc; background: #080c18cc; font-size: 0.75rem; }
+.copy-slide-button { position: absolute; right: 10px; bottom: 10px; padding: 7px 10px; border: 1px solid #ffffff33; border-radius: 7px; color: #ffffff; background: #0b1020dd; font-size: 0.75rem; opacity: 0; transition: opacity 160ms ease; }
 .document-page:hover .copy-slide-button, .copy-slide-button:focus { opacity: 1; }
 .copy-slide-button.disabled { display: none; }
 
