@@ -93,7 +93,6 @@ function App() {
       <main className="reader-page">
         <header className="document-meta" aria-label="معلومات الملف">
           <span>Fahhem</span>
-          <small>{slides.length} pages</small>
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
