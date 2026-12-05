@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { TextLayer } from 'pdfjs-dist';
+import { useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { extractTextFromImage } from './services/ocrService';
-import 'pdfjs-dist/web/pdf_viewer.css';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
@@ -29,38 +27,10 @@ async function readPdf(file, onOcrProgress) {
       number: pageNumber,
       image: canvas.toDataURL('image/jpeg', 0.85),
       text,
-      textContent,
-      viewport,
     });
   }
 
   return slides;
-}
-
-function SelectableTextLayer({ textContent, viewport }) {
-  const layerRef = useRef(null);
-
-  useEffect(() => {
-    if (!layerRef.current || !textContent || !viewport) return undefined;
-
-    const layer = new TextLayer({
-      textContentSource: textContent,
-      container: layerRef.current,
-      viewport,
-    });
-
-    layer.render().catch(() => {
-      layerRef.current.replaceChildren();
-    });
-
-    return () => {
-      layer.cancel();
-      layerRef.current?.replaceChildren();
-    };
-  }, [textContent, viewport]);
-
-  if (!textContent || !viewport) return null;
-  return <div ref={layerRef} className="text-layer" aria-label="نص السلايد القابل للتحديد" />;
 }
 
 async function readImage(file, onOcrProgress) {
@@ -149,10 +119,7 @@ function App() {
                   onClick={() => setCurrentIndex(index)}
                   aria-label={`حدد السلايد ${slide.number}`}
                 >
-                  <div className="slide-canvas">
-                    <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
-                    <SelectableTextLayer textContent={slide.textContent} viewport={slide.viewport} />
-                  </div>
+                  <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
                   <span className="page-label">{slide.number}</span>
                   <span
                     className={`copy-slide-button ${!slide.text ? 'disabled' : ''}`}
