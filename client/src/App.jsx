@@ -93,12 +93,9 @@ function App() {
   if (currentSlide) {
     return (
       <main className="reader-page">
-        <header className="document-heading" aria-label="معلومات الملف">
-          <span className="document-icon" aria-hidden="true">◈</span>
-          <div>
-            <strong>{fileName}</strong>
-            <span>{slides.length} pages</span>
-          </div>
+        <header className="document-meta" aria-label="معلومات الملف">
+          <span>{fileName}</span>
+          <small>{slides.length} pages</small>
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
