@@ -52,7 +52,6 @@ function App() {
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
   const [fileName, setFileName] = useState('');
-  const [zoom, setZoom] = useState(1);
 
   const currentSlide = slides[currentIndex];
 
@@ -83,7 +82,6 @@ function App() {
       setSlides(loadedSlides);
       setCurrentIndex(0);
       setFileName(file.name);
-      setZoom(1);
     } catch (loadError) {
       setSlides([]);
       setError(loadError.message || 'تعذر معالجة الملف.');
@@ -95,32 +93,17 @@ function App() {
   if (currentSlide) {
     return (
       <main className="reader-page">
-        <header className="reader-header">
+        <header className="document-heading" aria-label="معلومات الملف">
+          <span className="document-icon" aria-hidden="true">◈</span>
           <div>
-            <p className="eyebrow">Fahhem study reader</p>
-            <h1>قارئ السلايدات</h1>
-            <p className="file-name">{fileName} · {slides.length} صفحة</p>
+            <strong>{fileName}</strong>
+            <span>{slides.length} pages</span>
           </div>
-          <label className="secondary-button">
-            ملف جديد
-            <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} />
-          </label>
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
-          <div className="slide-toolbar">
-            <span>عرض كامل للمحاضرة · {slides.length} صفحة</span>
-            <span>الصفحة المحددة: {currentIndex + 1}</span>
-          </div>
-          <div className="viewer-controls">
-            <span>حجم العرض</span>
-            <button type="button" onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))}>−</button>
-            <strong>{Math.round(zoom * 100)}%</strong>
-            <button type="button" onClick={() => setZoom((value) => Math.min(2, value + 0.25))}>+</button>
-            <button type="button" onClick={() => setZoom(1)}>إعادة ضبط</button>
-          </div>
           <div className="slide-viewport document-viewer">
-            <div className="document-pages" style={{ width: `${zoom * 100}%` }}>
+            <div className="document-pages">
               {slides.map((slide, index) => (
                 <button
                   key={slide.number}
