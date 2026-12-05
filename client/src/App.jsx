@@ -52,8 +52,6 @@ function App() {
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
 
-  const currentSlide = slides[currentIndex];
-
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -88,7 +86,7 @@ function App() {
     }
   }
 
-  if (currentSlide) {
+  if (slides.length > 0) {
     return (
       <main className="reader-page">
         <header className="site-header" aria-label="Fahhem">
@@ -113,10 +111,6 @@ function App() {
                 </button>
               ))}
             </div>
-          </div>
-          <div className="slide-text" dir="auto">
-            <strong>النص المستخرج</strong>
-            <p>{currentSlide?.text || 'لم يتم العثور على نص قابل للقراءة في الصفحة المحددة.'}</p>
           </div>
         </section>
       </main>
