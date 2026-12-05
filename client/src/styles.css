@@ -50,7 +50,9 @@ input[type="file"] { display: none; }
 
 .reader-page { min-height: 100vh; padding: 28px; background: #0b1020; }
 .site-header { width: 100%; margin: -28px 0 28px; padding: 12px max(24px, calc((100% - 1100px) / 2)); background: transparent; border-bottom: 1px solid #ffffff1a; }
-.fahhem-wordmark { display: block; width: 170px; height: auto; }
+.fahhem-wordmark { display: inline-block; width: auto; color: #ffffff; font-family: "Sora", Arial, sans-serif; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1; word-spacing: 0; white-space: nowrap; }
+.fahhem-wordmark > span { display: inline; margin: 0; padding: 0; }
+.fahhem-wordmark > .accent { color: transparent; background: linear-gradient(90deg, #a81779 0%, #e72f91 50%, #f56bb5 100%); -webkit-background-clip: text; background-clip: text; }
 .document-meta small { flex-shrink: 0; color: #7f8aa5; font-size: 0.75rem; }
 .reader-card { width: min(1100px, 100%); margin: auto; padding: 0; border: 0; background: transparent; }
 .slide-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; color: #c2cbe2; }
@@ -69,7 +71,7 @@ input[type="file"] { display: none; }
 @media (max-width: 640px) {
   .reader-page { padding: 16px; }
   .site-header { margin: -16px 0 16px; padding: 10px 16px; }
-  .fahhem-wordmark { width: 145px; }
+  .fahhem-wordmark { font-size: 1.1rem; }
   .slide-toolbar { font-size: 0.85rem; }
   .viewer-controls { justify-content: start; flex-wrap: wrap; }
   .reader-card { padding: 12px; }
