@@ -142,11 +142,15 @@ function App() {
           <div className="slide-viewport document-viewer">
             <div className="document-pages">
               {slides.map((slide, index) => (
-                <button
+                <div
                   key={slide.number}
-                  type="button"
+                  role="button"
+                  tabIndex="0"
                   className={`document-page ${index === currentIndex ? 'selected' : ''}`}
                   onClick={() => setCurrentIndex(index)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') setCurrentIndex(index);
+                  }}
                   aria-label={`حدد السلايد ${slide.number}`}
                 >
                   <div className="slide-canvas">
@@ -173,7 +177,7 @@ function App() {
                   >
                     {copiedSlide === slide.number ? 'تم النسخ' : 'نسخ النص'}
                   </span>
-                </button>
+                </div>
               ))}
             </div>
           </div>
