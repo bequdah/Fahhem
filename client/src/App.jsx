@@ -51,6 +51,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
+  const [copiedSlide, setCopiedSlide] = useState(null);
 
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -86,6 +87,18 @@ function App() {
     }
   }
 
+  async function copySlideText(slide) {
+    if (!slide.text) return;
+
+    try {
+      await navigator.clipboard.writeText(slide.text);
+      setCopiedSlide(slide.number);
+      window.setTimeout(() => setCopiedSlide(null), 1600);
+    } catch {
+      setError('تعذر نسخ النص.');
+    }
+  }
+
   if (slides.length > 0) {
     return (
       <main className="reader-page">
@@ -108,6 +121,25 @@ function App() {
                 >
                   <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
                   <span className="page-label">{slide.number}</span>
+                  <span
+                    className={`copy-slide-button ${!slide.text ? 'disabled' : ''}`}
+                    role="button"
+                    tabIndex={slide.text ? 0 : -1}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      copySlideText(slide);
+                    }}
+                    onKeyDown={(event) => {
+                      if (slide.text && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        copySlideText(slide);
+                      }
+                    }}
+                    aria-label={slide.text ? `انسخ نص السلايد ${slide.number}` : 'لا يوجد نص للنسخ'}
+                  >
+                    {copiedSlide === slide.number ? 'تم النسخ' : 'نسخ النص'}
+                  </span>
                 </button>
               ))}
             </div>
