@@ -51,6 +51,8 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [zoom, setZoom] = useState(1);
 
   const currentSlide = slides[currentIndex];
 
@@ -80,6 +82,8 @@ function App() {
         : await readImage(file, setOcrProgress);
       setSlides(loadedSlides);
       setCurrentIndex(0);
+      setFileName(file.name);
+      setZoom(1);
     } catch (loadError) {
       setSlides([]);
       setError(loadError.message || 'تعذر معالجة الملف.');
@@ -95,6 +99,7 @@ function App() {
           <div>
             <p className="eyebrow">Fahhem study reader</p>
             <h1>قارئ السلايدات</h1>
+            <p className="file-name">{fileName} · {slides.length} صفحة</p>
           </div>
           <label className="secondary-button">
             ملف جديد
@@ -112,7 +117,35 @@ function App() {
               التالي
             </button>
           </div>
-          <img className="slide-image" src={currentSlide.image} alt={`Slide ${currentSlide.number}`} />
+          <div className="viewer-controls">
+            <span>حجم العرض</span>
+            <button type="button" onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))}>−</button>
+            <strong>{Math.round(zoom * 100)}%</strong>
+            <button type="button" onClick={() => setZoom((value) => Math.min(2, value + 0.25))}>+</button>
+            <button type="button" onClick={() => setZoom(1)}>إعادة ضبط</button>
+          </div>
+          <div className="slide-viewport">
+            <img
+              className="slide-image"
+              style={{ width: `${zoom * 100}%` }}
+              src={currentSlide.image}
+              alt={`Slide ${currentSlide.number}`}
+            />
+          </div>
+          <div className="thumbnails" aria-label="Slide thumbnails">
+            {slides.map((slide, index) => (
+              <button
+                key={slide.number}
+                type="button"
+                className={`thumbnail ${index === currentIndex ? 'active' : ''}`}
+                onClick={() => setCurrentIndex(index)}
+                aria-label={`انتقل إلى السلايد ${slide.number}`}
+              >
+                <img src={slide.image} alt="" />
+                <span>{slide.number}</span>
+              </button>
+            ))}
+          </div>
           <div className="slide-text" dir="auto">
             <strong>النص المستخرج</strong>
             <p>{currentSlide.text || 'لم يتم العثور على نص قابل للقراءة.'}</p>
