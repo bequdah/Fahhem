@@ -92,7 +92,9 @@ function App() {
     return (
       <main className="reader-page">
         <header className="site-header" aria-label="Fahhem">
-          <img className="fahhem-wordmark" src="/fahhem-wordmark.svg" alt="Fahhem" />
+          <span className="fahhem-wordmark" aria-label="Fahhem">
+            <span>F</span><span>A</span><span className="accent">H</span><span className="accent">H</span><span>E</span><span>M</span>
+          </span>
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
