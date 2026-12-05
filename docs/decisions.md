@@ -7,3 +7,9 @@
 ## 2026-12-04 — المشروع مستقل
 
 سيتم إنشاء مشروع جديد مستقل، مع الاستفادة من SlideMate كمرجع وظيفي وتقني فقط.
+
+## 2026-12-05 — الستاك المبسط المقترح
+
+الستاك المبدئي لـ Fahhem هو React مع Vite للواجهة، Node.js مع Express للـ Web API، JavaScript بدل TypeScript لتقليل التعقيد، وFirebase للمصادقة والتخزين وقاعدة البيانات. سنستخدم PDF.js وTesseract.js لمعالجة السلايدات، وAI provider واحد متعدد الوسائط خلف `aiService.js`. Docker وGitHub Actions يضافان تدريجيًا بعد تشغيل الأساس المحلي.
+
+الهدف هو إبقاء كل ملف مسؤولًا عن وظيفة واضحة، وتجنب microservices وRedis وطبقات abstraction غير الضرورية.
