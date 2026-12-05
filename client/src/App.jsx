@@ -91,7 +91,7 @@ function App() {
   if (currentSlide) {
     return (
       <main className="reader-page">
-        <header className="document-meta" aria-label="معلومات الملف">
+        <header className="site-header" aria-label="Fahhem">
           <img className="fahhem-wordmark" src="/fahhem-wordmark.svg" alt="Fahhem" />
         </header>
 
