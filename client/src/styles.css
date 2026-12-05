@@ -49,7 +49,7 @@ input[type="file"] { display: none; }
 .error-message { margin: 20px 0 0; color: #ff9d9d; }
 
 .reader-page { min-height: 100vh; padding: 28px; background: #0b1020; }
-.site-header { width: 100%; margin: -28px 0 28px; padding: 12px max(24px, calc((100% - 1100px) / 2)); background: #ffffff; border-bottom: 1px solid #e5e7eb; }
+.site-header { width: 100%; margin: -28px 0 28px; padding: 12px max(24px, calc((100% - 1100px) / 2)); background: transparent; border-bottom: 1px solid #ffffff1a; }
 .fahhem-wordmark { display: block; width: 170px; height: auto; }
 .document-meta small { flex-shrink: 0; color: #7f8aa5; font-size: 0.75rem; }
 .reader-card { width: min(1100px, 100%); margin: auto; padding: 0; border: 0; background: transparent; }
