@@ -8,7 +8,6 @@
       <stop offset="100%" stop-color="#A81779" />
     </linearGradient>
   </defs>
-  <rect width="1400" height="300" fill="#FFFFFF" />
   <g font-family="Sora, Arial, sans-serif" font-size="250" font-weight="800" letter-spacing="-8">
     <text x="64" y="238" fill="#102A50">FA</text>
     <text x="535" y="238" fill="url(#hhGradient)">HH</text>
