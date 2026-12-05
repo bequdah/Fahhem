@@ -109,13 +109,8 @@ function App() {
 
         <section className="reader-card" aria-label="Slide viewer">
           <div className="slide-toolbar">
-            <button type="button" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0}>
-              السابق
-            </button>
-            <span>سلايد {currentIndex + 1} من {slides.length}</span>
-            <button type="button" onClick={() => setCurrentIndex((index) => Math.min(slides.length - 1, index + 1))} disabled={currentIndex === slides.length - 1}>
-              التالي
-            </button>
+            <span>عرض كامل للمحاضرة · {slides.length} صفحة</span>
+            <span>الصفحة المحددة: {currentIndex + 1}</span>
           </div>
           <div className="viewer-controls">
             <span>حجم العرض</span>
@@ -124,31 +119,25 @@ function App() {
             <button type="button" onClick={() => setZoom((value) => Math.min(2, value + 0.25))}>+</button>
             <button type="button" onClick={() => setZoom(1)}>إعادة ضبط</button>
           </div>
-          <div className="slide-viewport">
-            <img
-              className="slide-image"
-              style={{ width: `${zoom * 100}%` }}
-              src={currentSlide.image}
-              alt={`Slide ${currentSlide.number}`}
-            />
-          </div>
-          <div className="thumbnails" aria-label="Slide thumbnails">
-            {slides.map((slide, index) => (
-              <button
-                key={slide.number}
-                type="button"
-                className={`thumbnail ${index === currentIndex ? 'active' : ''}`}
-                onClick={() => setCurrentIndex(index)}
-                aria-label={`انتقل إلى السلايد ${slide.number}`}
-              >
-                <img src={slide.image} alt="" />
-                <span>{slide.number}</span>
-              </button>
-            ))}
+          <div className="slide-viewport document-viewer">
+            <div className="document-pages" style={{ width: `${zoom * 100}%` }}>
+              {slides.map((slide, index) => (
+                <button
+                  key={slide.number}
+                  type="button"
+                  className={`document-page ${index === currentIndex ? 'selected' : ''}`}
+                  onClick={() => setCurrentIndex(index)}
+                  aria-label={`حدد السلايد ${slide.number}`}
+                >
+                  <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
+                  <span className="page-label">{slide.number}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div className="slide-text" dir="auto">
             <strong>النص المستخرج</strong>
-            <p>{currentSlide.text || 'لم يتم العثور على نص قابل للقراءة.'}</p>
+            <p>{currentSlide?.text || 'لم يتم العثور على نص قابل للقراءة في الصفحة المحددة.'}</p>
           </div>
         </section>
       </main>
