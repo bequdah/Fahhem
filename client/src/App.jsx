@@ -88,6 +88,22 @@ function ExplanationBody({ explanation }) {
   );
 }
 
+function QuestionsBody({ questions }) {
+  return (
+    <div className="questions-body">
+      <h1 className="explanation-title">Practice Questions</h1>
+      {questions.map((item, index) => (
+        <article className="question-item" key={`${item.question}-${index}`}>
+          <h2>{index + 1}. {item.question}</h2>
+          <ol type="A">{item.options?.map((option) => <li key={option}>{option}</li>)}</ol>
+          <p><strong>Answer:</strong> {item.options?.[item.correctAnswer]}</p>
+          <p>{item.explanation}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function App() {
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -97,6 +113,7 @@ function App() {
   const [explanation, setExplanation] = useState('');
   const [explainingSlide, setExplainingSlide] = useState(null);
   const [selectedSlide, setSelectedSlide] = useState(null);
+  const [questions, setQuestions] = useState(null);
 
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -162,6 +179,30 @@ function App() {
     }
   }
 
+  async function buildQuestions(slide) {
+    if (explainingSlide !== null) return;
+    setSelectedSlide(null);
+    setExplainingSlide(slide.number);
+    setExplanation('');
+    setQuestions(null);
+    setError('');
+    try {
+      const imageForAI = await prepareImageForAI(slide.image);
+      const response = await fetch('/api/questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: slide.text, image: imageForAI }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to build questions.');
+      setQuestions(result.questions);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to build questions.');
+    } finally {
+      setExplainingSlide(null);
+    }
+  }
+
   function openSlideOptions(slide) {
     if (explainingSlide === null) setSelectedSlide(slide);
   }
@@ -186,7 +227,7 @@ function App() {
                   <strong>Explain Slide</strong>
                   <small>Get a clear and simple explanation of the slide</small>
                 </button>
-                <button type="button" className="slide-option questions-option" onClick={() => setError('Build Questions will be available soon.')}>
+                <button type="button" className="slide-option questions-option" onClick={() => buildQuestions(selectedSlide)}>
                   <strong>Build Questions</strong>
                   <small>Turn the slide content into review questions</small>
                 </button>
@@ -196,7 +237,7 @@ function App() {
         )}
 
         <section className="reader-card" aria-label="Slide viewer">
-          {(explanation || error || explainingSlide !== null) && (
+          {(explanation || questions || error || explainingSlide !== null) && (
             <div className="explanation-backdrop">
               <section className="explanation-modal" aria-live="polite">
                 <header className="explanation-header">
@@ -209,6 +250,7 @@ function App() {
                 <div className="explanation-content" dir="rtl">
                   {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
                   {explanation && <ExplanationBody explanation={explanation} />}
+                  {questions && <QuestionsBody questions={questions} />}
                   {error && <p className="error-message">{error}</p>}
                 </div>
               </section>
