@@ -245,8 +245,8 @@ function App() {
                       }
                     }}
                   >
-                    <span className="explain-mark" aria-hidden="true">✦</span>
-                    <span>{explainingSlide === slide.number ? 'جاري الشرح...' : 'فهمني'}</span>
+                    <img className="explain-badge-image" src="/fahhamni-badge.png" alt="فهمني" />
+                    <span>{explainingSlide === slide.number ? 'جاري الشرح...' : ''}</span>
                   </span>
                 </button>
               ))}
