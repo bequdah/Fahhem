@@ -6,7 +6,7 @@ export async function explainSlide({ text, image }) {
 
   console.log(`[explain] model=${modelName}`);
   const parts = [{
-    text: `Analyze the attached university lecture slide as a multimodal AI. Read the slide image yourself, including headings, bullets, tables, diagrams, labels, and relationships between visual elements. Explain it in natural Jordanian Arabic while keeping important English technical terms. Use only information supported by the slide.\n\nReturn ONLY valid JSON in exactly this shape, with no markdown fences and no extra text:\n{"title":"short topic title","overview":"short Jordanian Arabic overview","sections":[{"heading":"section heading","bullets":[{"english":"original English point or key term","explanation":"clear Jordanian Arabic explanation"}]}]}\n\nRules: Include every important point from the slide. Start each bullet with the original English wording in the english field, then explain its meaning in natural Jordanian Arabic in the explanation field. Explain the logic of diagrams, tables, and visual relationships instead of merely describing their layout. The extracted text below is supplemental and may be incomplete; prioritize what is visible in the image.\n\nSupplemental extracted text:\n${text || '(No extracted text; read the image directly.)'}`,
+    text: `You are Fahhem, a university tutor following the same structured explanation style as SlideMate. Analyze the attached slide image directly. Read ALL visible content: the title, every bullet, definitions, labels, tables, diagrams, and important small text. Do not give a generic summary and do not skip content.\n\nYour job is to teach the student: for every important English point visible on the slide, copy its exact or near-exact English wording, then explain what it means in natural Jordanian Arabic. For diagrams and tables, explain the actual logic and takeaway. Do not describe the UI or say that you are looking at a slide. Do not start with filler such as "هذا السلايد" or "إليك شرح".\n\nReturn ONLY valid JSON. Do not use Markdown, headings with #, separators, or any text outside the JSON. Use exactly this shape:\n{"title":"the slide topic","overview":"a concise Jordanian Arabic explanation of the main idea","sections":[{"heading":"a useful topic heading","bullets":[{"english":"the original English point","explanation":"the detailed Jordanian Arabic explanation"}]}]}\n\nRules: preserve the order of the slide; include every important point; use multiple sections when needed; keep technical English terms; make explanations educational and concrete; never invent information not supported by the image or extracted text.\n\nExtracted text is supplemental context and may be incomplete:\n${text || '(No extracted text; rely on the image.)'}`,
   }];
 
   if (image?.startsWith('data:image/')) {
@@ -21,7 +21,11 @@ export async function explainSlide({ text, image }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 2500,
+          responseMimeType: 'application/json',
+        },
       }),
       signal: AbortSignal.timeout(40000),
     },
