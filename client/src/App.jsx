@@ -45,6 +45,23 @@ async function readImage(file, onOcrProgress) {
   return [{ number: 1, image, text }];
 }
 
+function prepareImageForAI(dataUrl) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const maxWidth = 1400;
+      const scale = Math.min(1, maxWidth / image.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.7));
+    };
+    image.onerror = () => resolve(dataUrl);
+    image.src = dataUrl;
+  });
+}
+
 function App() {
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -95,11 +112,12 @@ function App() {
     setError('');
 
     try {
+      const imageForAI = await prepareImageForAI(slide.image);
       const response = await fetch('/api/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Gemini analyzes the slide visually; extracted text is supplemental context.
-        body: JSON.stringify({ text: slide.text, image: slide.image }),
+        body: JSON.stringify({ text: slide.text, image: imageForAI }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'تعذر توليد الشرح.');
