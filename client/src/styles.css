@@ -76,18 +76,18 @@ input[type="file"] { display: none; }
 .explanation-label { margin: 0; color: #8d9ac0; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.2em; }
 .close-explanation { width: 42px; height: 42px; border: 1px solid #ffffff1c; border-radius: 12px; color: #aeb9d5; background: #17213a; font-size: 1.55rem; cursor: pointer; }
 .close-explanation:hover { color: #ffffff; border-color: #7185f0; }
-.explanation-content { margin: 26px; padding: 34px 38px; max-height: calc(min(680px, 86vh) - 130px); overflow-y: auto; border: 1px solid #ffffff12; border-radius: 22px; color: #edf1ff; background: #151a28; line-height: 2; white-space: pre-wrap; font-size: 1.05rem; }
+.explanation-content { margin: 26px; padding: 34px 38px; max-height: calc(min(680px, 86vh) - 130px); overflow-y: auto; border: 1px solid #ffffff12; border-radius: 22px; color: #edf1ff; background: #151a28; line-height: 2; white-space: pre-wrap; font-size: 1.05rem; font-weight: 700; }
 .explanation-content::before { content: ''; display: block; width: 5px; height: 26px; margin-bottom: 22px; border-radius: 99px; background: #6c5ce7; }
 .explanation-content p { margin: 0; }
 .explanation-title { margin: 0 0 18px; color: #ff777d; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.5; }
-.explanation-overview { margin-bottom: 28px !important; color: #f1f3fb; }
+.explanation-overview { margin-bottom: 28px !important; color: #f1f3fb; font-weight: 700; }
 .explanation-section { margin-top: 28px; }
 .explanation-section h2 { margin: 0 0 15px; color: #ffca2f; font-size: 1.12rem; }
 .explanation-section ul { margin: 0; padding: 0 24px 0 0; list-style: none; }
 .explanation-section li { position: relative; margin: 0 0 22px; padding-right: 22px; line-height: 1.9; }
 .explanation-section li::before { content: ''; position: absolute; top: 0.8em; right: 0; width: 7px; height: 7px; border-radius: 50%; background: #ff6874; }
 .explanation-section li strong { display: block; margin-bottom: 5px; color: #ffbd21; font-size: 1.03rem; }
-.explanation-section li span { display: block; color: #f1f3fb; }
+.explanation-section li span { display: block; color: #f1f3fb; font-weight: 700; }
 .slide-options-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #050817cc; }
 .slide-options { position: relative; width: min(760px, 100%); padding: 38px; border: 1px solid #ffffff20; border-radius: 22px; background: #0d1429; box-shadow: 0 24px 90px #00000070; text-align: center; }
 .close-options { position: absolute; top: 18px; left: 18px; width: 38px; height: 38px; border: 1px solid #ffffff22; border-radius: 10px; color: #cbd5ef; background: #17213c; font-size: 1.5rem; cursor: pointer; }
