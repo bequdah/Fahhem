@@ -65,7 +65,9 @@ input[type="file"] { display: none; }
 .document-page.selected { border-color: #7185f0; box-shadow: 0 0 0 4px #7185f033, 0 8px 22px #00000045; }
 .slide-image { display: block; width: 100%; max-width: none; margin: 0 auto; object-fit: contain; border-radius: 7px; }
 .page-label { position: absolute; top: 10px; left: 10px; min-width: 28px; padding: 4px 8px; border-radius: 7px; color: #e8eefc; background: #080c18cc; font-size: 0.75rem; }
-.explain-slide-button { position: absolute; top: 10px; right: 10px; z-index: 3; padding: 7px 12px; border: 1px solid #ffffff33; border-radius: 7px; color: #ffffff; background: #0b1020dd; font-size: 0.78rem; opacity: 0; transition: opacity 160ms ease; }
+.explain-slide-button { position: absolute; top: 10px; right: 10px; z-index: 3; display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px 6px 8px; border: 1px solid #8b77ff99; border-radius: 10px; color: #ffffff; background: linear-gradient(135deg, #111936f2, #25205ce8); box-shadow: 0 4px 14px #00000035, inset 0 0 0 1px #ffffff0d; font-family: inherit; font-size: 0.78rem; font-weight: 800; opacity: 0; transition: opacity 160ms ease, transform 160ms ease, border-color 160ms ease; }
+.explain-mark { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 7px; color: #ff75b8; background: linear-gradient(135deg, #6e5cf0, #a81779); font-size: 0.9rem; line-height: 1; }
+.explain-slide-button:hover { transform: translateY(-1px); border-color: #f56bb5; box-shadow: 0 6px 18px #8b77ff35, inset 0 0 0 1px #ffffff16; }
 .explain-slide-button[aria-disabled="true"] { cursor: wait; opacity: 1; }
 .document-page:hover .explain-slide-button, .explain-slide-button:focus { opacity: 1; }
 .explanation-backdrop { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 30px; background: #030615cc; }

@@ -245,7 +245,8 @@ function App() {
                       }
                     }}
                   >
-                    {explainingSlide === slide.number ? 'جاري الشرح...' : 'فهمني'}
+                    <span className="explain-mark" aria-hidden="true">✦</span>
+                    <span>{explainingSlide === slide.number ? 'جاري الشرح...' : 'فهمني'}</span>
                   </span>
                 </button>
               ))}
