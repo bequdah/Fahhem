@@ -6,6 +6,7 @@ export async function explainSlide({ text, image }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('GEMINI_API_KEY is not configured on the server.');
 
+  console.log(`[explain] model=${modelName}`);
   const ai = new GoogleGenAI({ apiKey });
   const parts = [{
     text: `Explain this university lecture slide in natural Jordanian Arabic. Keep important English technical terms. Use only information supported by the slide. Organize the answer with a short title, overview, and clear sections.\n\nExtracted text:\n${text || '(No text was extracted; rely on the image.)'}`,
