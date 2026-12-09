@@ -89,15 +89,35 @@ function ExplanationBody({ explanation }) {
 }
 
 function QuestionsBody({ questions }) {
+  const [answers, setAnswers] = useState({});
+
   return (
-    <div className="questions-body">
+    <div className="questions-body" dir="ltr">
       <h1 className="explanation-title">Practice Questions</h1>
       {questions.map((item, index) => (
         <article className="question-item" key={`${item.question}-${index}`}>
-          <h2>{index + 1}. {item.question}</h2>
-          <ol type="A">{item.options?.map((option) => <li key={option}>{option}</li>)}</ol>
-          <p><strong>Answer:</strong> {item.options?.[item.correctAnswer]}</p>
-          <p>{item.explanation}</p>
+          <h2><span className="question-number">Q{index + 1}</span>{item.question}</h2>
+          <div className="question-options">
+            {item.options?.map((option, optionIndex) => {
+              const selected = answers[index];
+              const answered = selected !== undefined;
+              const className = answered
+                ? optionIndex === item.correctAnswer ? 'correct' : selected === optionIndex ? 'incorrect' : ''
+                : '';
+              return (
+                <button
+                  type="button"
+                  className={`question-option ${className}`}
+                  key={option}
+                  onClick={() => setAnswers((current) => ({ ...current, [index]: optionIndex }))}
+                  disabled={answered}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+          {answers[index] !== undefined && <p className="question-feedback" dir="rtl">{item.explanation}</p>}
         </article>
       ))}
     </div>
@@ -245,10 +265,10 @@ function App() {
                     <p className="explanation-brand">FA<span>HH</span>EM</p>
                     <p className="explanation-label">EXPLANATION</p>
                   </div>
-                  <button className="close-explanation" type="button" aria-label="Close explanation" onClick={() => { setExplanation(''); setError(''); setExplainingSlide(null); }}>×</button>
+                  <button className="close-explanation" type="button" aria-label="Close explanation" onClick={() => { setExplanation(''); setQuestions(null); setError(''); setExplainingSlide(null); }}>×</button>
                 </header>
                 <div className="explanation-content" dir="rtl">
-                  {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
+                  {!explanation && !questions && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
                   {explanation && <ExplanationBody explanation={explanation} />}
                   {questions && <QuestionsBody questions={questions} />}
                   {error && <p className="error-message">{error}</p>}
