@@ -183,12 +183,10 @@ function App() {
               <h2 id="slide-options-title">What would you like to do with this slide?</h2>
               <div className="slide-option-list">
                 <button type="button" className="slide-option explain-option" onClick={() => { setSelectedSlide(null); explainSlide(selectedSlide); }}>
-                  <span className="option-icon">✦</span>
                   <strong>Explain Slide</strong>
                   <small>Get a clear and simple explanation of the slide</small>
                 </button>
                 <button type="button" className="slide-option questions-option" onClick={() => setError('Build Questions will be available soon.')}>
-                  <span className="option-icon">?</span>
                   <strong>Build Questions</strong>
                   <small>Turn the slide content into review questions</small>
                 </button>
