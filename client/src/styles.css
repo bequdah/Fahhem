@@ -78,7 +78,8 @@ input[type="file"] { display: none; }
 .explanation-label { margin: 0; color: #8d9ac0; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.2em; }
 .close-explanation { width: 42px; height: 42px; border: 1px solid #ffffff1c; border-radius: 12px; color: #aeb9d5; background: #17213a; font-size: 1.55rem; cursor: pointer; }
 .close-explanation:hover { color: #ffffff; border-color: #7185f0; }
-.explanation-content { margin: 26px; padding: 34px 38px; max-height: calc(min(680px, 86vh) - 130px); overflow-y: auto; border: 1px solid #ffffff12; border-radius: 22px; color: #edf1ff; background: #151a28; line-height: 2; white-space: pre-wrap; font-size: 1.05rem; font-weight: 700; }
+.explanation-content { margin: 26px; padding: 34px 38px; max-height: calc(min(680px, 86vh) - 130px); overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; border: 1px solid #ffffff12; border-radius: 22px; color: #edf1ff; background: #151a28; line-height: 2; white-space: pre-wrap; font-size: 1.05rem; font-weight: 700; }
+.explanation-content::-webkit-scrollbar { display: none; }
 .explanation-content::before { content: ''; display: block; width: 5px; height: 26px; margin-bottom: 22px; border-radius: 99px; background: #6c5ce7; }
 .explanation-content p { margin: 0; }
 .explanation-title { margin: 0 0 18px; color: #ff777d; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.5; }
