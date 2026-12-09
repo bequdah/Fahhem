@@ -62,6 +62,32 @@ function prepareImageForAI(dataUrl) {
   });
 }
 
+function ExplanationBody({ explanation }) {
+  if (!explanation || typeof explanation === 'string') {
+    return <p>{explanation}</p>;
+  }
+
+  return (
+    <>
+      <h1 className="explanation-title">{explanation.title}</h1>
+      {explanation.overview && <p className="explanation-overview">{explanation.overview}</p>}
+      {explanation.sections?.map((section, sectionIndex) => (
+        <section className="explanation-section" key={`${section.heading}-${sectionIndex}`}>
+          <h2>{section.heading}</h2>
+          <ul>
+            {section.bullets?.map((bullet, bulletIndex) => (
+              <li key={`${bullet.english}-${bulletIndex}`}>
+                <strong dir="ltr">{bullet.english}</strong>
+                <span>{bullet.explanation}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
 function App() {
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -184,7 +210,7 @@ function App() {
                 </header>
                 <div className="explanation-content" dir="rtl">
                   {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
-                  {explanation && <p>{explanation}</p>}
+                  {explanation && <ExplanationBody explanation={explanation} />}
                   {error && <p className="error-message">{error}</p>}
                 </div>
               </section>

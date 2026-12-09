@@ -6,7 +6,7 @@ export async function explainSlide({ text, image }) {
 
   console.log(`[explain] model=${modelName}`);
   const parts = [{
-    text: `Analyze the attached university lecture slide as a multimodal AI. Read the slide image yourself, including headings, bullets, tables, diagrams, labels, and relationships between visual elements. Explain it in natural Jordanian Arabic while keeping important English technical terms. Use only information supported by the slide. Organize the answer with a short title, a simple overview, then clear points explaining the content and any diagram or table. The extracted text below is supplemental and may be incomplete; prioritize what is visible in the image.\n\nSupplemental extracted text:\n${text || '(No extracted text; read the image directly.)'}`,
+    text: `Analyze the attached university lecture slide as a multimodal AI. Read the slide image yourself, including headings, bullets, tables, diagrams, labels, and relationships between visual elements. Explain it in natural Jordanian Arabic while keeping important English technical terms. Use only information supported by the slide.\n\nReturn ONLY valid JSON in exactly this shape, with no markdown fences and no extra text:\n{"title":"short topic title","overview":"short Jordanian Arabic overview","sections":[{"heading":"section heading","bullets":[{"english":"original English point or key term","explanation":"clear Jordanian Arabic explanation"}]}]}\n\nRules: Include every important point from the slide. Start each bullet with the original English wording in the english field, then explain its meaning in natural Jordanian Arabic in the explanation field. Explain the logic of diagrams, tables, and visual relationships instead of merely describing their layout. The extracted text below is supplemental and may be incomplete; prioritize what is visible in the image.\n\nSupplemental extracted text:\n${text || '(No extracted text; read the image directly.)'}`,
   }];
 
   if (image?.startsWith('data:image/')) {
@@ -32,6 +32,18 @@ export async function explainSlide({ text, image }) {
     throw new Error(result.error?.message || `Gemini request failed with status ${response.status}.`);
   }
 
-  return result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim()
-    || 'لم يتم توليد شرح للسلايد.';
+  const rawText = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+  if (!rawText) return { title: 'Slide Explanation', overview: 'لم يتم توليد شرح للسلايد.', sections: [] };
+
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  try {
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+    return {
+      title: parsed.title || 'Slide Explanation',
+      overview: parsed.overview || '',
+      sections: Array.isArray(parsed.sections) ? parsed.sections : [],
+    };
+  } catch {
+    return { title: 'Slide Explanation', overview: rawText, sections: [] };
+  }
 }
