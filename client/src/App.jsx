@@ -151,20 +151,20 @@ function App() {
 
         {selectedSlide && (
           <div className="slide-options-backdrop" role="presentation" onClick={() => setSelectedSlide(null)}>
-            <section className="slide-options" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="slide-options-title" onClick={(event) => event.stopPropagation()}>
-              <button className="close-options" type="button" aria-label="إغلاق" onClick={() => setSelectedSlide(null)}>×</button>
+            <section className="slide-options" dir="ltr" role="dialog" aria-modal="true" aria-labelledby="slide-options-title" onClick={(event) => event.stopPropagation()}>
+              <button className="close-options" type="button" aria-label="Close" onClick={() => setSelectedSlide(null)}>×</button>
               <p className="options-brand">FA<span>HH</span>EM</p>
-              <h2 id="slide-options-title">شو بدك تعمل بالسلايد؟</h2>
+              <h2 id="slide-options-title">What would you like to do with this slide?</h2>
               <div className="slide-option-list">
                 <button type="button" className="slide-option explain-option" onClick={() => { setSelectedSlide(null); explainSlide(selectedSlide); }}>
                   <span className="option-icon">✦</span>
-                  <strong>شرح السلايد</strong>
-                  <small>فهم مبسط وواضح لمحتوى السلايد</small>
+                  <strong>Explain Slide</strong>
+                  <small>Get a clear and simple explanation of the slide</small>
                 </button>
-                <button type="button" className="slide-option questions-option" onClick={() => setError('ميزة بناء الأسئلة ستكون متاحة قريبًا.')}>
+                <button type="button" className="slide-option questions-option" onClick={() => setError('Build Questions will be available soon.')}>
                   <span className="option-icon">?</span>
-                  <strong>بناء الأسئلة</strong>
-                  <small>حوّل محتوى السلايد إلى أسئلة للمراجعة</small>
+                  <strong>Build Questions</strong>
+                  <small>Turn the slide content into review questions</small>
                 </button>
               </div>
             </section>
