@@ -6,7 +6,7 @@ export async function explainSlide({ text, image }) {
 
   console.log(`[explain] model=${modelName}`);
   const parts = [{
-    text: `Explain this university lecture slide in natural Jordanian Arabic. Keep important English technical terms. Use only information supported by the slide. Organize the answer with a short title, overview, and clear sections.\n\nExtracted text:\n${text || '(No text was extracted; rely on the image.)'}`,
+    text: `Analyze the attached university lecture slide as a multimodal AI. Read the slide image yourself, including headings, bullets, tables, diagrams, labels, and relationships between visual elements. Explain it in natural Jordanian Arabic while keeping important English technical terms. Use only information supported by the slide. Organize the answer with a short title, a simple overview, then clear points explaining the content and any diagram or table. The extracted text below is supplemental and may be incomplete; prioritize what is visible in the image.\n\nSupplemental extracted text:\n${text || '(No extracted text; read the image directly.)'}`,
   }];
 
   if (image?.startsWith('data:image/')) {

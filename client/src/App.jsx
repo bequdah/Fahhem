@@ -98,6 +98,7 @@ function App() {
       const response = await fetch('/api/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // Gemini analyzes the slide visually; extracted text is supplemental context.
         body: JSON.stringify({ text: slide.text, image: slide.image }),
       });
       const result = await response.json();
