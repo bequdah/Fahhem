@@ -70,6 +70,7 @@ function App() {
   const [error, setError] = useState('');
   const [explanation, setExplanation] = useState('');
   const [explainingSlide, setExplainingSlide] = useState(null);
+  const [selectedSlide, setSelectedSlide] = useState(null);
 
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -135,6 +136,10 @@ function App() {
     }
   }
 
+  function openSlideOptions(slide) {
+    if (explainingSlide === null) setSelectedSlide(slide);
+  }
+
   if (slides.length > 0) {
     return (
       <main className="reader-page">
@@ -143,6 +148,28 @@ function App() {
             <span>F</span><span>A</span><span className="accent">H</span><span className="accent">H</span><span>E</span><span>M</span>
           </span>
         </header>
+
+        {selectedSlide && (
+          <div className="slide-options-backdrop" role="presentation" onClick={() => setSelectedSlide(null)}>
+            <section className="slide-options" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="slide-options-title" onClick={(event) => event.stopPropagation()}>
+              <button className="close-options" type="button" aria-label="إغلاق" onClick={() => setSelectedSlide(null)}>×</button>
+              <p className="options-brand">FA<span>HH</span>EM</p>
+              <h2 id="slide-options-title">شو بدك تعمل بالسلايد؟</h2>
+              <div className="slide-option-list">
+                <button type="button" className="slide-option explain-option" onClick={() => { setSelectedSlide(null); explainSlide(selectedSlide); }}>
+                  <span className="option-icon">✦</span>
+                  <strong>شرح السلايد</strong>
+                  <small>فهم مبسط وواضح لمحتوى السلايد</small>
+                </button>
+                <button type="button" className="slide-option questions-option" onClick={() => setError('ميزة بناء الأسئلة ستكون متاحة قريبًا.')}>
+                  <span className="option-icon">?</span>
+                  <strong>بناء الأسئلة</strong>
+                  <small>حوّل محتوى السلايد إلى أسئلة للمراجعة</small>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         <section className="reader-card" aria-label="Slide viewer">
           {(explanation || error || explainingSlide !== null) && (
@@ -172,13 +199,13 @@ function App() {
                     aria-disabled={explainingSlide !== null}
                     onClick={(event) => {
                       event.stopPropagation();
-                      explainSlide(slide);
+                      openSlideOptions(slide);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
                         event.stopPropagation();
-                        explainSlide(slide);
+                        openSlideOptions(slide);
                       }
                     }}
                   >
