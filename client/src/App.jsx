@@ -113,17 +113,23 @@ function App() {
 
     try {
       const imageForAI = await prepareImageForAI(slide.image);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 60000);
       const response = await fetch('/api/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Gemini analyzes the slide visually; extracted text is supplemental context.
         body: JSON.stringify({ text: slide.text, image: imageForAI }),
+        signal: controller.signal,
       });
+      window.clearTimeout(timeoutId);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'تعذر توليد الشرح.');
       setExplanation(result.explanation);
     } catch (requestError) {
-      setError(requestError.message || 'تعذر الاتصال بخدمة الشرح.');
+      setError(requestError.name === 'AbortError'
+        ? 'تأخر رد Gemini أكثر من دقيقة. تحقق من نافذة السيرفر.'
+        : requestError.message || 'تعذر الاتصال بخدمة الشرح.');
     } finally {
       setExplainingSlide(null);
     }
@@ -139,9 +145,10 @@ function App() {
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
-          {(explanation || error) && (
+          {(explanation || error || explainingSlide !== null) && (
             <section className="explanation-panel" dir="rtl" aria-live="polite">
               <h2>شرح السلايد</h2>
+              {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
               {explanation && <p>{explanation}</p>}
               {error && <p className="error-message">{error}</p>}
             </section>
