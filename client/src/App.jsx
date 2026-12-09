@@ -119,6 +119,13 @@ function App() {
         </header>
 
         <section className="reader-card" aria-label="Slide viewer">
+          {(explanation || error) && (
+            <section className="explanation-panel" dir="rtl" aria-live="polite">
+              <h2>شرح السلايد</h2>
+              {explanation && <p>{explanation}</p>}
+              {error && <p className="error-message">{error}</p>}
+            </section>
+          )}
           <div className="slide-viewport document-viewer">
             <div className="document-pages">
               {slides.map((slide, index) => (
@@ -153,13 +160,6 @@ function App() {
               ))}
             </div>
           </div>
-          {(explanation || error) && (
-            <section className="explanation-panel" dir="rtl" aria-live="polite">
-              <h2>شرح السلايد</h2>
-              {explanation && <p>{explanation}</p>}
-              {error && <p className="error-message">{error}</p>}
-            </section>
-          )}
         </section>
       </main>
     );
