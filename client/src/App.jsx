@@ -89,6 +89,7 @@ function App() {
   }
 
   async function explainSlide(slide) {
+    if (explainingSlide !== null) return;
     setExplainingSlide(slide.number);
     setExplanation('');
     setError('');
@@ -142,6 +143,7 @@ function App() {
                     className="explain-slide-button"
                     role="button"
                     tabIndex="0"
+                    aria-disabled={explainingSlide !== null}
                     onClick={(event) => {
                       event.stopPropagation();
                       explainSlide(slide);
