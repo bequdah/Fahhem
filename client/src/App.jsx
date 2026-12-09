@@ -51,6 +51,8 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [error, setError] = useState('');
+  const [explanation, setExplanation] = useState('');
+  const [explainingSlide, setExplainingSlide] = useState(null);
 
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -86,6 +88,27 @@ function App() {
     }
   }
 
+  async function explainSlide(slide) {
+    setExplainingSlide(slide.number);
+    setExplanation('');
+    setError('');
+
+    try {
+      const response = await fetch('/api/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: slide.text, image: slide.image }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'تعذر توليد الشرح.');
+      setExplanation(result.explanation);
+    } catch (requestError) {
+      setError(requestError.message || 'تعذر الاتصال بخدمة الشرح.');
+    } finally {
+      setExplainingSlide(null);
+    }
+  }
+
   if (slides.length > 0) {
     return (
       <main className="reader-page">
@@ -108,10 +131,35 @@ function App() {
                 >
                   <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
                   <span className="page-label">{slide.number}</span>
+                  <span
+                    className="explain-slide-button"
+                    role="button"
+                    tabIndex="0"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      explainSlide(slide);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        explainSlide(slide);
+                      }
+                    }}
+                  >
+                    {explainingSlide === slide.number ? 'جاري الشرح...' : 'فهمني'}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
+          {(explanation || error) && (
+            <section className="explanation-panel" dir="rtl" aria-live="polite">
+              <h2>شرح السلايد</h2>
+              {explanation && <p>{explanation}</p>}
+              {error && <p className="error-message">{error}</p>}
+            </section>
+          )}
         </section>
       </main>
     );

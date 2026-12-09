@@ -8,7 +8,9 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "cors": "latest",
+    "dotenv": "^18.0.10",
     "express": "latest"
   }
 }
