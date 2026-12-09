@@ -14,7 +14,7 @@ router.post('/', async (request, response) => {
       setTimeout(() => reject(new Error('Gemini request timed out after 45 seconds.')), 45000);
     });
     const explanation = await Promise.race([explainSlide({ text, image }), timeout]);
-    console.log(`[explain] Gemini response received: ${explanation.length} chars`);
+    console.log(`[explain] Gemini response received: ${JSON.stringify(explanation).length} chars`);
     return response.json({ explanation });
   } catch (error) {
     console.error('Explain slide error:', error.message || error);
