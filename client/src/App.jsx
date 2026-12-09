@@ -173,12 +173,22 @@ function App() {
 
         <section className="reader-card" aria-label="Slide viewer">
           {(explanation || error || explainingSlide !== null) && (
-            <section className="explanation-panel" dir="rtl" aria-live="polite">
-              <h2>شرح السلايد</h2>
-              {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
-              {explanation && <p>{explanation}</p>}
-              {error && <p className="error-message">{error}</p>}
-            </section>
+            <div className="explanation-backdrop">
+              <section className="explanation-modal" aria-live="polite">
+                <header className="explanation-header">
+                  <div>
+                    <p className="explanation-brand">FA<span>HH</span>EM</p>
+                    <p className="explanation-label">EXPLANATION</p>
+                  </div>
+                  <button className="close-explanation" type="button" aria-label="Close explanation" onClick={() => { setExplanation(''); setError(''); setExplainingSlide(null); }}>×</button>
+                </header>
+                <div className="explanation-content" dir="rtl">
+                  {!explanation && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
+                  {explanation && <p>{explanation}</p>}
+                  {error && <p className="error-message">{error}</p>}
+                </div>
+              </section>
+            </div>
           )}
           <div className="slide-viewport document-viewer">
             <div className="document-pages">
