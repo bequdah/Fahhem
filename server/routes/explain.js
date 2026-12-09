@@ -16,7 +16,7 @@ router.post('/', async (request, response) => {
     const explanation = await Promise.race([explainSlide({ text, image }), timeout]);
     return response.json({ explanation });
   } catch (error) {
-    console.error('Explain slide error:', error);
+    console.error('Explain slide error:', error.message || error);
     return response.status(500).json({ error: error.message || 'Explanation failed.' });
   }
 });
