@@ -3,11 +3,13 @@ import cors from 'cors';
 import express from 'express';
 import studyRouter from './routes/study.js';
 import { accountSettings, requireAccount } from './services/auth.js';
+import { cloudCacheSettings } from './services/cloudStudyCache.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
 
 const accounts = accountSettings();
+const cloudCache = cloudCacheSettings();
 const verifyAccount = requireAccount(accounts);
 app.use(cors(accounts.origins.length ? { origin: accounts.origins } : {}));
 app.use('/api', (request, response, next) => {
@@ -18,7 +20,7 @@ app.use(express.json({ limit: '15mb' }));
 app.use('/api', studyRouter);
 
 app.get('/api/health', (_request, response) => {
-  response.json({ service: 'fahhem-api', status: 'ok' });
+  response.json({ service: 'fahhem-api', status: 'ok', cacheBackend: cloudCache ? 'supabase' : 'local' });
 });
 
 app.use((error, _request, response, _next) => {

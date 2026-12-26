@@ -93,3 +93,8 @@ Google هو خيار الدخول الأساسي مع إبقاء البريد و
 ## 2026-12-26 — Restore the original signed-in homepage
 
 Students land on the existing upload-first Fahhem homepage after authentication, not the lecture library. The original headline, colors, upload control, and reader are retained. A compact account popover shows the user's name, email, Google profile image (or initial), library navigation, and sign-out. The private library is opened on demand and has a return-to-home control. No changes to authentication, storage policies, AI endpoints, or saved lecture format.
+
+
+## 2026-12-26 — Persistent cloud study cache
+
+Optional Supabase-backed cache for verified signed-in users. Reuses the existing per-account keys and validated explanation/question/exam results. Explicit opt-in via FAHHEM_CACHE_BACKEND=supabase; a dedicated server-only sb_secret_ credential accesses a table with no browser-role access. Both read filters and write rows carry the verified user ID and scoped hash. Local mode remains default; cloud failures are logged and do not discard complete AI responses. No storage of new input images, no chat or exam attempt history, no cross-account sharing, no migration of old ephemeral cache, and no automated expiry. Concurrent requests coalesce within one server process, not across multiple instances. A real deployment test is still required.
