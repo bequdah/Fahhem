@@ -93,7 +93,9 @@ function waitFor(entry, id, signal) {
   });
 }
 
-export async function getOrCreateStudy({ key, mode, validate, generate, signal }) {
+export async function getOrCreateStudy({ key, ownerId, mode, validate, generate, signal }) {
+  // Only verified server-side identities scope the cache; guest keys stay unchanged.
+  if (ownerId) key = createHash('sha256').update(JSON.stringify([ownerId, key])).digest('hex');
   signal?.throwIfAborted();
   const directory = resolve(process.env.FAHHEM_CACHE_DIR || defaultDirectory);
   const path = join(directory, `${key}.json`);

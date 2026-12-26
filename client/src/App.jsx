@@ -1,8 +1,11 @@
+import { apiFetch } from './services/api';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import StudyText from './components/StudyText';
 import AskFahhem from './components/AskFahhem';
 import ExamMode from './components/ExamMode';
+import LectureLibrary from './components/LectureLibrary';
+import { downloadLecture, saveLecture } from './services/lectures';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -155,8 +158,13 @@ function QuestionsBody({ questions }) {
   );
 }
 
-function App() {
+function App({ account = null, onSignOut } = {}) {
   const [slides, setSlides] = useState([]);
+  const [currentFile, setCurrentFile] = useState(null);
+  const [savedLecture, setSavedLecture] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const saveBusy = useRef(false);
   const [examOpen, setExamOpen] = useState(false);
   const examTrigger = useRef(null);
   const [lectureVersion, setLectureVersion] = useState(0);
@@ -329,8 +337,8 @@ function App() {
     if (file) loadFile(file);
   }
 
-  async function loadFile(file) {
-    if (!file || uploadBusy.current) return;
+  async function loadFile(file, existingLecture = null) {
+    if (!file || uploadBusy.current || saveBusy.current) return;
     setUploadError('');
     if (file.size > MAX_FILE_SIZE) {
       setUploadError('حجم الملف كبير. الحد الأقصى هو 25MB.');
@@ -353,6 +361,9 @@ function App() {
         : await readImage(file, setOcrProgress);
       if (!loadedSlides.length) throw new Error('الملف لا يحتوي على صفحات.');
       setSlides(loadedSlides);
+      setCurrentFile(account ? file : null);
+      setSavedLecture(existingLecture);
+      setSaveError('');
       setLectureVersion(version => version + 1);
       setExamOpen(false);
       setCurrentIndex(0);
@@ -396,7 +407,7 @@ function App() {
       }
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
       const source = { text: slide.text, image, ...(context.length ? { context } : {}) };
-      const response = await fetch(`/api/${mode}`, {
+      const response = await apiFetch(`/api/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(source),
@@ -431,6 +442,55 @@ function App() {
     }
   }
 
+  async function openSavedLecture(lecture) {
+    if (uploadBusy.current || saveBusy.current) return;
+    uploadBusy.current = true;
+    setIsLoading(true);
+    setOcrProgress(0);
+    setUploadError('');
+    try {
+      const file = await downloadLecture(lecture);
+      uploadBusy.current = false;
+      await loadFile(file, lecture);
+    } catch (error) {
+      setUploadError(error.message || 'Could not open lecture.');
+    } finally {
+      uploadBusy.current = false;
+      setIsLoading(false);
+    }
+  }
+
+  async function saveCurrentLecture() {
+    if (!account || !currentFile || savedLecture || saveBusy.current) return;
+    saveBusy.current = true;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      setSavedLecture(await saveLecture(currentFile, slides.length));
+    } catch (error) {
+      setSaveError(error.message || 'Could not save lecture.');
+    } finally {
+      saveBusy.current = false;
+      setIsSaving(false);
+    }
+  }
+
+  function backToLibrary() {
+    if (uploadBusy.current || saveBusy.current || studyOpen || examOpen) return;
+    if (!savedLecture && !window.confirm('This lecture is not saved. Return to your library anyway?')) return;
+    closeStudy();
+    setSelectedSlide(null);
+    setExamOpen(false);
+    setSlides([]);
+    setSavedLecture(null);
+    setCurrentFile(null);
+    setSaveError('');
+    setUploadError('');
+    setCurrentIndex(0);
+    setLectureVersion(version => version + 1);
+    window.scrollTo({ top: 0 });
+  }
+
   if (slides.length > 0) {
     return (
       <main className="reader-page">
@@ -439,14 +499,17 @@ function App() {
             <span>F</span><span>A</span><span className="accent">H</span><span className="accent">H</span><span>E</span><span>M</span>
           </span>
           <div className="reader-actions">
+            {account && <button className="reader-upload account-reader-back" type="button" disabled={isLoading || isSaving || studyOpen || examOpen} onClick={backToLibrary}>← My Lectures</button>}
+            {account && <button className="reader-upload account-save-button" type="button" disabled={isLoading || isSaving || Boolean(savedLecture) || studyOpen || examOpen} onClick={saveCurrentLecture}>{savedLecture ? 'Saved ✓' : isSaving ? 'Saving…' : 'Save lecture'}</button>}
             <button ref={examTrigger} type="button" className="reader-exam-button" disabled={isLoading || studyOpen || examOpen} onClick={() => { setSelectedSlide(null); setExamOpen(true); }}>Exam Mode</button>
-            <label className="reader-upload upload-button">
+            {!account && <label className="reader-upload upload-button">
               {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
               <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || studyOpen || examOpen} />
-            </label>
+            </label>}
           </div>
         </header>
         {uploadError && <p className="reader-error error-message" role="alert">{uploadError}</p>}
+        {saveError && <p className="reader-error error-message" role="alert">{saveError}</p>}
 
         {selectedSlide && (
           <div
@@ -542,6 +605,8 @@ function App() {
       </main>
     );
   }
+
+  if (account) return <LectureLibrary account={account} onSignOut={onSignOut} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
 
   return (
     <main className="home-page" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()}>
