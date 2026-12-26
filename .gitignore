@@ -11,3 +11,6 @@ work/
 client/node_modules/
 server/node_modules/
 client/dist/
+
+# Generated local study results (may contain lecture content).
+server/cache/
