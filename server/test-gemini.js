@@ -1,6 +1,6 @@
 import 'dotenv/config';
 
-const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const apiKey = process.env.GEMINI_API_KEY;
 
 if (!apiKey) {
@@ -8,14 +8,14 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 console.log(`Testing Gemini model: ${model}`);
 
 try {
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: [{
         role: 'user',
