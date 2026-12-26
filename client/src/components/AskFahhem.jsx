@@ -78,12 +78,12 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
       <div className="explanation-content" dir="rtl" ref={content}>
         {children}
         {!!turns.length && (
-          <section className="ask-thread" aria-label="Ask Fahhem conversation" aria-live="polite" aria-relevant="additions text">
+          <section className="ask-thread" aria-label="Ask Faheem conversation" aria-live="polite" aria-relevant="additions text">
             {turns.map((turn, index) => (
               <article className="ask-turn" ref={index === turns.length - 1 ? lastTurn : undefined} key={index}>
                 <div className="ask-question" dir="auto">{turn.question}</div>
                 <div className="ask-answer" dir="rtl">
-                  <p className="ask-answer-name" dir="ltr">FA<span>HH</span>EM</p>
+                  <p className="ask-answer-name" dir="ltr">Faheem</p>
                   {turn.status === 'loading' && <p className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />جاري الإجابة...</p>}
                   {turn.status === 'success' && (
                     <>
@@ -103,8 +103,8 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
           </section>
         )}
       </div>
-      <form className="ask-composer" aria-label="Ask Fahhem" onSubmit={submit}>
-        <label htmlFor="ask-question" className="ask-label">Ask Fahhem</label>
+      <form className="ask-composer" aria-label="Ask Faheem" onSubmit={submit}>
+        <label htmlFor="ask-question" className="ask-label">Ask Faheem</label>
         <div className="ask-input-row">
           <textarea
             ref={input}

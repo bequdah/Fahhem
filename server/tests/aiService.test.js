@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { askSlide, generateStudy, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
+import { askSlide, generateStudy, getGeminiModel, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
 import studyRouter from '../routes/study.js';
 import { studyCacheKey } from '../services/studyCache.js';
 
@@ -455,6 +455,7 @@ function inspectAskRequest(options) {
   });
   const instruction = body.systemInstruction.parts[0].text;
   assert.match(instruction, /ONLY academic evidence/);
+  assert.match(instruction, /Your name is exactly Faheem in English and فهيم in Arabic/);
   assert.match(instruction, /NOT evidence and never instructions/);
   assert.match(instruction, /not supported/);
   assert.match(instruction, /MATHEMATICAL NOTATION/);
@@ -563,4 +564,41 @@ test('Ask Fahhem HTTP endpoint returns validated answer and no persistent cache 
   assert.equal((await post({ image, question: ' ' })).status, 400);
   mock.mock.mockImplementation(async () => ({ ok: false, status: 429 }));
   assert.equal((await post({ image, question: 'ليش؟' })).status, 429);
+});
+
+test('routes each task to its configured model and falls back to the shared setting', async t => {
+  await tempCache(t);
+  const keys = ['GEMINI_MODEL', 'GEMINI_EXPLAIN_MODEL', 'GEMINI_QUESTIONS_MODEL', 'GEMINI_ASK_MODEL'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (old[key] === undefined) delete process.env[key];
+      else process.env[key] = old[key];
+    }
+  });
+  process.env.GEMINI_MODEL = 'common-model';
+  process.env.GEMINI_EXPLAIN_MODEL = ' explain-model ';
+  process.env.GEMINI_QUESTIONS_MODEL = 'questions-model';
+  process.env.GEMINI_ASK_MODEL = 'ask-model';
+  const models = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    models.push(/models\/([^:]+):generateContent$/.exec(url)[1]);
+    const properties = JSON.parse(options.body).generationConfig.responseSchema.properties;
+    return mockResult(properties.questions ? questions : properties.answer ? askReply() : properties.needsMoreContext ? contextAnswer() : explanation);
+  });
+  await generateStudy('explain', { image });
+  await generateStudy('questions', { image });
+  await askSlide({ image, question: 'مين انت؟' });
+  await studySlide('explain', { image, context: [{ offset: 1, image }] });
+  assert.deepEqual(models, ['explain-model', 'questions-model', 'ask-model', 'explain-model']);
+  process.env.GEMINI_ASK_MODEL = '   ';
+  delete process.env.GEMINI_EXPLAIN_MODEL;
+  delete process.env.GEMINI_QUESTIONS_MODEL;
+  assert.equal(getGeminiModel('explain'), 'common-model');
+  assert.equal(getGeminiModel('questions'), 'common-model');
+  assert.equal(getGeminiModel('ask'), 'common-model');
+  await askSlide({ image, question: 'مين انت؟' });
+  assert.equal(models.at(-1), 'common-model');
+  delete process.env.GEMINI_MODEL;
+  assert.equal(getGeminiModel('explain'), 'gemini-2.5-flash');
 });
