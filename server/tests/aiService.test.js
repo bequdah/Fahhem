@@ -79,6 +79,19 @@ test('both modes send image, text, schema and the configured model without key i
     assert.match(instruction, /STYLE EXAMPLES/);
     assert.match(instruction, /all question and option text stays English/);
     assert.match(instruction, /never copy unrelated examples/);
+    if (mode === 'explain') {
+      assert.match(instruction, /STRICT SLIDE-ONLY SOURCE POLICY/);
+      assert.match(instruction, /only source of academic content/);
+      assert.match(instruction, /only when it agrees with the visible slide/);
+      assert.match(instruction, /quote the relevant original wording faithfully/);
+      assert.match(instruction, /Do not add an external definition, mechanism, example/);
+      assert.match(instruction, /remove every unsupported detail/);
+      assert.match(instruction, /rather than filling the gap/);
+      assert.doesNotMatch(instruction, /A simple hypothetical may illustrate/);
+      assert.doesNotMatch(instruction, /TCP provides reliable data transfer/);
+    } else {
+      assert.doesNotMatch(instruction, /STRICT SLIDE-ONLY SOURCE POLICY/);
+    }
     assert.equal(request.generationConfig.responseMimeType, 'application/json');
     assert.equal(request.generationConfig.responseSchema.type, 'OBJECT');
     return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(mode === 'explain' ? explanation : questions) }] } }] }) };
