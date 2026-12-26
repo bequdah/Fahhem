@@ -77,12 +77,25 @@ Official setup guide: https://supabase.com/docs/guides/auth/social-login/auth-go
 - Frontend: `VITE_API_URL=https://YOUR_BACKEND_ORIGIN` (no trailing /api), same Supabase public settings, `VITE_REQUIRE_ACCOUNTS=true`.
 - Express host: `NODE_ENV=production`, `REQUIRE_ACCOUNTS=true`, same Supabase public settings, `CLIENT_ORIGINS=https://YOUR_FRONTEND_ORIGIN`, and private Gemini key/model variables.
 - Update Supabase Site URL and allowed auth redirect URLs to the deployed frontend origin. Update Google OAuth authorized JavaScript origins, review audience/branding and any production verification requirements. Both hosts must use HTTPS.
-- No service-role key is required for this stage. Direct Storage and database requests use the signed-in user's access token and RLS. Express checks the same access token using Supabase Auth for each AI request.
+- No elevated key is required for accounts or lecture storage. Direct Storage and database requests use the signed-in user's access token and RLS. Express checks the same access token using Supabase Auth for each AI request. The optional cloud study cache has its own server-only secret key; see below.
 
 ## Current scope / remaining production work
 
 - Account isolation for database rows and private original uploads is enforced by the provided SQL, not just UI filters. Use a dedicated project without broad storage/table policies.
-- Existing study caches have account-scoped keys for verified users but still live on the server's local disk; this is an optimization, not permanent cloud data. Old guest cache entries are not imported into accounts. Cloud history of explanations, attempts, conversations, and progress is not part of this phase.
+- The optional cloud study cache persists generated explanations, slide questions and generated exams across backend restarts. Old local/guest cache entries are not imported. Exam attempts, chat history and study progress are not stored by the cache.
 - Reopening re-renders the original file; slide processing and position are not stored. Library deletion removes the original object, then its metadata; a failed partial upload is shown as incomplete and can be deleted/retried. Cross-service actions are not atomic, and automatic orphan cleanup/account deletion needs a later server-side process.
 - Before launch, add per-user and global AI rate limits/spend limits, per-user storage quotas, monitoring, and production abuse controls. A user may still consume their allowed project storage; no public rollout yet.
 - Tests use mocked Supabase HTTP and a local PostgreSQL-compatible engine with simplified auth/storage schemas; run the two-real-account smoke test on your own Supabase project before relying on it.
+
+
+## 5. Enable persistent cloud study cache (optional)
+
+1. Apply the patch to the existing repository. In the root directory on Windows, copy the new migration:
+   `Get-Content "supabase\002_cloud_study_cache.sql" -Raw | Set-Clipboard`.
+2. Open the existing Fahhem Supabase project → SQL Editor → New query, paste and Run. This adds a new server-only table without changing the lecture table.
+3. Push the new commit to GitHub and allow Render to deploy. The local cache remains the default until explicitly enabled.
+4. In Supabase → Project Settings → API Keys, create/copy a **secret** key starting with `sb_secret_`. Do not use a publishable key for this setting. This is a privileged key; never put it in the client, Vercel, chat, screenshots, or Git. Keep the existing publishable key for auth.
+5. In Render → fahhem-api → Environment, add `FAHHEM_CACHE_BACKEND=supabase` and `SUPABASE_CACHE_SECRET_KEY=<secret key>`. Save both together and wait for the redeploy. Leave existing settings unchanged. To use cloud caching locally, set the same variables in server/.env only; otherwise local development uses its disk cache.
+6. Health endpoint `/api/health` should report `cacheBackend: supabase`; this indicates configuration only. Generate a new explanation as a signed-in user, confirm `[CLOUD CACHE SAVED]` in Render logs, then repeat with the identical rendered slide and context and look for `[CLOUD CACHE HIT]`. After a restart, repeat and check for HIT. Repeat with a different account and confirm it misses instead of returning the first account's result.
+
+The server scopes the cache by verified Supabase user ID, hashes the rendered images and context, includes generation instructions/schema and exam settings in the existing key, and revalidates stored results. Direct access by anon/authenticated clients is revoked. No lecture images or OCR text are additionally uploaded to the cache table. Original generated content can contain private lecture material, so the result table must remain server-only. Rows are removed on account deletion; there is no automatic expiry or migration of existing Render disk cache. The cache is not a per-lecture study history, so deleting a saved lecture alone does not delete its content-keyed results. Different image rendering across devices, changed candidate context or changed prompt/schema can cause a miss. A database error is a cache miss; valid generated answers can still be returned even if writing fails. Cloud cache operation is tested against a mocked Data API; apply the migration and perform the real smoke test in your project before relying on persistence.

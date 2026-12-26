@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cloudCacheSettings, cloudStudyCache } from './cloudStudyCache.js';
 
 const defaultDirectory = fileURLToPath(new URL('../cache/', import.meta.url));
 const MAX_ENTRIES = 500;
@@ -99,17 +100,20 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
   signal?.throwIfAborted();
   const directory = resolve(process.env.FAHHEM_CACHE_DIR || defaultDirectory);
   const path = join(directory, `${key}.json`);
-  const id = path;
-  const stored = await readEntry(path, validate);
+  const settings = cloudCacheSettings();
+  const cloud = settings && ownerId ? cloudStudyCache(settings, ownerId, mode, key) : null;
+  const id = cloud?.id || path;
+  const label = cloud ? 'CLOUD CACHE' : 'CACHE';
+  const stored = cloud ? await cloud.read(validate, signal) : await readEntry(path, validate);
   signal?.throwIfAborted();
   if (stored !== null) {
-    console.log(`[CACHE HIT] ${mode} ${key.slice(0, 12)}`);
+    console.log(`[${label} HIT] ${mode} ${key.slice(0, 12)}`);
     return { data: stored, cache: 'HIT' };
   }
 
   let entry = pending.get(id);
   const cache = entry ? 'COALESCED' : 'MISS';
-  console.log(`[CACHE ${cache}] ${mode} ${key.slice(0, 12)}`);
+  console.log(`[${label} ${cache}] ${mode} ${key.slice(0, 12)}`);
 
   if (!entry) {
     const controller = new AbortController();
@@ -121,7 +125,8 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
       const data = validate(await generate(controller.signal));
       controller.signal.throwIfAborted();
       current.completed = true;
-      await writeEntry(directory, path, data);
+      if (cloud) await cloud.write(data);
+      else await writeEntry(directory, path, data);
       return data;
     }).finally(() => {
       if (pending.get(id) === current) pending.delete(id);
