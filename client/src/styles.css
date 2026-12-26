@@ -398,7 +398,6 @@ button:focus-visible { outline: 2px solid #bd93ff; outline-offset: 3px; }
   letter-spacing: -.02em;
   text-align: left;
 }
-.ask-answer-name span { color: #e72f91; }
 .ask-answer-text { font-weight: 600; }
 .ask-answer-text .math-fragment { color: #91b8e8; }
 @media (max-width: 640px) {

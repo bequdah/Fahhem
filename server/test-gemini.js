@@ -1,6 +1,12 @@
 import 'dotenv/config';
+import { getGeminiModel } from './services/aiService.js';
 
-const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const mode = process.argv[2];
+if (mode && !['explain', 'questions', 'ask'].includes(mode)) {
+  console.error('Usage: node test-gemini.js [explain|questions|ask]');
+  process.exit(1);
+}
+const model = getGeminiModel(mode);
 const apiKey = process.env.GEMINI_API_KEY;
 
 if (!apiKey) {
@@ -8,9 +14,9 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-console.log(`Testing Gemini model: ${model}`);
+console.log(`Testing Gemini model: ${model}${mode ? ` (mode: ${mode})` : ''}`);
 
 try {
   const response = await fetch(endpoint, {
