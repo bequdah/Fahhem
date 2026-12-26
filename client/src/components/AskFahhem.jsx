@@ -4,6 +4,10 @@ import StudyText from './StudyText';
 const MAX_QUESTION_LENGTH = 1000;
 const HISTORY_LIMIT = 6;
 
+function FaheemWordmark() {
+  return <span className="fahhem-wordmark faheem-wordmark" aria-label="Faheem">FA<span className="accent">HE</span>EM</span>;
+}
+
 export default function AskFahhem({ source, explanation, slideNumber, children }) {
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState([]);
@@ -83,7 +87,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
               <article className="ask-turn" ref={index === turns.length - 1 ? lastTurn : undefined} key={index}>
                 <div className="ask-question" dir="auto">{turn.question}</div>
                 <div className="ask-answer" dir="rtl">
-                  <p className="ask-answer-name" dir="ltr">Faheem</p>
+                  <p className="ask-answer-name" dir="ltr"><FaheemWordmark /></p>
                   {turn.status === 'loading' && <p className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />جاري الإجابة...</p>}
                   {turn.status === 'success' && (
                     <>
@@ -104,7 +108,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
         )}
       </div>
       <form className="ask-composer" aria-label="Ask Faheem" onSubmit={submit}>
-        <label htmlFor="ask-question" className="ask-label">Ask Faheem</label>
+        <label htmlFor="ask-question" className="ask-label">Ask <FaheemWordmark /></label>
         <div className="ask-input-row">
           <textarea
             ref={input}
