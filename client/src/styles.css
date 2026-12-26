@@ -283,6 +283,9 @@ button:focus-visible { outline: 2px solid #bd93ff; outline-offset: 3px; }
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  /* Keep long expressions scrollable without native scrollbar arrows under inline symbols. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   vertical-align: middle;
   direction: ltr;
   unicode-bidi: isolate;
@@ -291,6 +294,7 @@ button:focus-visible { outline: 2px solid #bd93ff; outline-offset: 3px; }
   font-weight: normal;
   padding-block: .1em;
 }
+.math-fragment::-webkit-scrollbar { display: none; }
 .math-fragment .katex {
   white-space: nowrap;
   font-size: 1.1em;
