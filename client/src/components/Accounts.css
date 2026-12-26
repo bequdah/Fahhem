@@ -64,3 +64,13 @@
   .reader-actions { flex-wrap: wrap; justify-content: flex-end; }
   .account-reader-back, .account-save-button { font-size: .72rem; padding: 7px; }
 }
+
+/* Primary OAuth action using Google's supplied multicolour mark. */
+.account-google { width: 100%; display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border: 1px solid #747775; border-radius: 7px; color: #1f1f1f; background: #fff; font-family: "Google Sans", Arial, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; }
+.account-google img { display: block; object-fit: contain; flex-shrink: 0; }
+.account-google:hover:not(:disabled) { background: #f2f6fc; }
+.account-google:disabled { opacity: .65; cursor: wait; }
+.account-divider { display: flex; align-items: center; gap: 12px; font-size: .78rem; color: #a7b2ca; margin: 20px 0; }
+.account-divider::before, .account-divider::after { content: ""; height: 1px; background: #2e3d55; flex: 1; }
+.account-panel:has(.account-google) .account-primary { background: #172238; border-color: #3b506e; color: #e8eefc; }
+.account-panel:has(.account-google) .account-primary:hover:not(:disabled) { background: #25344f; }

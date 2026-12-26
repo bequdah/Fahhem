@@ -1,6 +1,6 @@
 # Fahhem — accounts and private lecture library
 
-This phase adds email/password signup and sign-in, email confirmation, password recovery, a private lecture library, and account authentication for study requests. It does not deploy Fahhem. The local React/Express app can connect to a Supabase project; the original PDF/image is uploaded **only when the student chooses Save lecture**. Reopening downloads the original file and runs the existing PDF.js/OCR pipeline again.
+This phase adds Google OAuth sign-in, email/password signup and sign-in, email confirmation, password recovery, a private lecture library, and account authentication for study requests. It does not deploy Fahhem. The local React/Express app can connect to a Supabase project; the original PDF/image is uploaded **only when the student chooses Save lecture**. Reopening downloads the original file and runs the existing PDF.js/OCR pipeline again.
 
 ## 1. Create a Supabase project
 
@@ -59,11 +59,24 @@ npm start
 
 Visit http://localhost:5173. Create an account, confirm your email, sign in, upload a PDF, select Save lecture, and return to My Lectures. Reload, reopen, then test a second account; it must not see the first account's lecture. Delete a test lecture using the confirmation control. No Supabase variables means the legacy guest-mode local workflow remains available; partial configuration fails closed. Set both require flags before a hosted deployment.
 
-## 3. Deployment later
+## 3. Enable Google sign-in
+
+1. In https://console.cloud.google.com/ create or select a project for Fahhem. Open Google Auth Platform, configure branding (Fahhem and your support email), and choose External if students will use personal Google accounts. While testing, add the Google accounts you intend to test if required by the audience configuration.
+2. Configure only the basic identity scopes (`openid`, `email`, `profile`). Create an OAuth client of type **Web application** under Clients.
+3. Add `http://localhost:5173` under Authorized JavaScript origins. In Authorized redirect URIs, paste the exact callback URL shown by the Supabase Google provider, normally `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`. This callback is **not** the localhost address.
+4. In Supabase Authentication → Sign In / Providers → Google, enable the provider, paste the Google OAuth Client ID and Client Secret, and save. Keep the secret in Supabase only; do not put it in either `.env`, GitHub, or chat.
+5. Keep the local Site URL and redirect allowlist configured in step 1 above. Open Fahhem in the local browser and select Continue with Google. New Google users can register automatically. Existing email sign-in stays available; account identity/linking is handled by Supabase, not by a custom email-matching rule.
+6. Complete OAuth and newly requested email confirmation/recovery links in the same browser profile that initiated them (PKCE). On localhost, use the computer running Vite rather than a phone.
+
+No new dependencies, SQL migration, server environment variables, or changes to Gemini are needed. Google OAuth requires live configuration and a real sign-in smoke test before public use. The Google G image is the official branding asset from https://developers.google.com/identity/branding-guidelines.
+
+Official setup guide: https://supabase.com/docs/guides/auth/social-login/auth-google
+
+## 4. Deployment later
 
 - Frontend: `VITE_API_URL=https://YOUR_BACKEND_ORIGIN` (no trailing /api), same Supabase public settings, `VITE_REQUIRE_ACCOUNTS=true`.
 - Express host: `NODE_ENV=production`, `REQUIRE_ACCOUNTS=true`, same Supabase public settings, `CLIENT_ORIGINS=https://YOUR_FRONTEND_ORIGIN`, and private Gemini key/model variables.
-- Update Supabase Site URL and allowed auth redirect URLs to the deployed frontend origin. Both hosts must use HTTPS.
+- Update Supabase Site URL and allowed auth redirect URLs to the deployed frontend origin. Update Google OAuth authorized JavaScript origins, review audience/branding and any production verification requirements. Both hosts must use HTTPS.
 - No service-role key is required for this stage. Direct Storage and database requests use the signed-in user's access token and RLS. Express checks the same access token using Supabase Auth for each AI request.
 
 ## Current scope / remaining production work
