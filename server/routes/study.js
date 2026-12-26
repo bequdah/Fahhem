@@ -1,5 +1,5 @@
 import express from 'express';
-import { generateStudy, StudyError } from '../services/aiService.js';
+import { studySlide, StudyError } from '../services/aiService.js';
 
 const router = express.Router();
 
@@ -9,8 +9,11 @@ function route(mode, responseField) {
     const cancel = () => { if (!response.writableEnded) controller.abort(); };
     response.on('close', cancel);
     try {
-      const data = await generateStudy(mode, request.body || {}, controller.signal);
-      if (!controller.signal.aborted) response.json({ [responseField]: data });
+      const { data, cache } = await studySlide(mode, request.body || {}, controller.signal);
+      if (!controller.signal.aborted) {
+        response.set('X-Fahhem-Cache', cache);
+        response.json({ [responseField]: data });
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof StudyError) return response.status(error.status).json({ error: error.message });
