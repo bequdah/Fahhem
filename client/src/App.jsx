@@ -416,7 +416,7 @@ function App() {
                       openSlideOptions(slide, event);
                     }}
                   >
-                    <img className="explain-badge-image" src="/fahhamni-badge.png" alt="" />
+                    <span lang="ar" dir="rtl">فهمني</span>
                   </button>
                 </article>
               ))}
