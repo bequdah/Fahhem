@@ -162,6 +162,10 @@ function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const fileInput = useRef(null);
+  const uploadBusy = useRef(false);
   const [uploadError, setUploadError] = useState('');
   const [selectedSlide, setSelectedSlide] = useState(null);
   const [study, setStudy] = useState(null);
@@ -218,10 +222,45 @@ function App() {
     else if (studyOpen) modalClose.current?.focus();
   }, [selectedSlide, studyOpen]);
 
-  async function handleFileChange(event) {
+  function handleFileChange(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || isLoading) return;
+    if (file) loadFile(file);
+  }
+
+  function handleDragEnter(event) {
+    event.preventDefault();
+    if (!Array.from(event.dataTransfer.types).includes('Files') || uploadBusy.current) return;
+    dragDepth.current++;
+    setIsDragging(true);
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = uploadBusy.current ? 'none' : 'copy';
+  }
+
+  function handleDragLeave(event) {
+    event.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (!dragDepth.current) setIsDragging(false);
+  }
+
+  function handleDrop(event) {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setIsDragging(false);
+    if (uploadBusy.current) return;
+    if (event.dataTransfer.files.length > 1) {
+      setUploadError('الرجاء رفع ملف واحد كل مرة.');
+      return;
+    }
+    const file = event.dataTransfer.files[0];
+    if (file) loadFile(file);
+  }
+
+  async function loadFile(file) {
+    if (!file || uploadBusy.current) return;
     setUploadError('');
     if (file.size > MAX_FILE_SIZE) {
       setUploadError('حجم الملف كبير. الحد الأقصى هو 25MB.');
@@ -233,6 +272,7 @@ function App() {
       setUploadError('الرجاء اختيار ملف PDF أو صورة PNG/JPG.');
       return;
     }
+    uploadBusy.current = true;
     closeStudy();
     setSelectedSlide(null);
     setIsLoading(true);
@@ -248,6 +288,7 @@ function App() {
     } catch (loadError) {
       setUploadError(loadError.message || 'تعذر معالجة الملف.');
     } finally {
+      uploadBusy.current = false;
       setIsLoading(false);
     }
   }
@@ -387,17 +428,38 @@ function App() {
   }
 
   return (
-    <main className="page">
-      <section className="hero" aria-labelledby="app-title">
-        <h1 id="app-title" className="hero-wordmark">FA<span>HH</span>EM</h1>
-        <p className="intro">
-          افهم سلايداتك بطريقة أوضح، خطوة خطوة.
-        </p>
-        <label className="primary-button upload-button">
-          {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'ارفع محاضرة أو سلايد'}
-          <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading} />
-        </label>
-        {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
+    <main className="home-page" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()}>
+      <header className="home-header">
+        <span className="fahhem-wordmark" aria-label="Fahhem">
+          FA<span className="accent">HH</span>EM
+        </span>
+      </header>
+      <section className="home-main" aria-labelledby="app-title">
+        <h1 id="app-title" className="home-title">
+          <span>Don't just read.</span>
+          <span className="home-title-accent">Understand.</span>
+        </h1>
+        <section
+          className={`lecture-dropzone${isDragging ? ' is-dragging' : ''}`}
+          aria-label="Upload your lecture"
+          aria-busy={isLoading}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <span className="home-upload-icon" aria-hidden="true"><span>↑</span></span>
+          <h2>Upload your lecture</h2>
+          <p className="dropzone-instruction" role="status">
+            {isLoading ? `Reading your lecture… ${ocrProgress}%` : isDragging ? 'Drop your file to open it' : 'Drag and drop your file here'}
+          </p>
+          <button type="button" className="home-choose-file" onClick={() => fileInput.current?.click()} disabled={isLoading}>
+            {isLoading ? 'Reading file…' : 'Choose file'}
+          </button>
+          <input ref={fileInput} type="file" accept="application/pdf,image/png,image/jpeg" aria-label="Choose lecture file" onChange={handleFileChange} disabled={isLoading} />
+          <p className="dropzone-formats">PDF, PNG, JPG · Max 25 MB</p>
+          {uploadError && <p className="home-upload-error error-message" role="alert" dir="rtl">{uploadError}</p>}
+        </section>
       </section>
     </main>
   );
