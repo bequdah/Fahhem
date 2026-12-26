@@ -87,11 +87,21 @@ async function prepareImageForAI(dataUrl) {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
+// Isolate English technical terms in RTL text without altering the original content.
+function MixedExplanation({ text }) {
+  const parts = text.split(/([A-Za-z0-9]+(?:[ \t./_‑–-]+[A-Za-z0-9]+)*(?:\+\+|#)?)/g);
+  return parts.map((part, index) =>
+    /[A-Za-z]/.test(part)
+      ? <bdi className="inline-english" dir="ltr" key={index}>{part}</bdi>
+      : part
+  );
+}
+
 function ExplanationBody({ explanation }) {
   return (
     <>
       <h1 className="explanation-title" dir="auto">{explanation.title}</h1>
-      {explanation.overview && <p className="explanation-overview">{explanation.overview}</p>}
+      {explanation.overview && <p className="explanation-overview"><MixedExplanation text={explanation.overview} /></p>}
       {explanation.sections?.map((section, sectionIndex) => (
         <section className="explanation-section" key={`${section.heading}-${sectionIndex}`}>
           <h2 dir="auto">{section.heading}</h2>
@@ -99,7 +109,7 @@ function ExplanationBody({ explanation }) {
             {section.bullets?.map((bullet, bulletIndex) => (
               <li key={`${bullet.english}-${bulletIndex}`}>
                 <strong dir="ltr">{bullet.english}</strong>
-                <span>{bullet.explanation}</span>
+                <span><MixedExplanation text={bullet.explanation} /></span>
               </li>
             ))}
           </ul>
@@ -140,7 +150,7 @@ function QuestionsBody({ questions }) {
               );
             })}
           </div>
-          {answers[index] !== undefined && <p className={`question-feedback ${answers[index] === item.correctAnswer ? 'feedback-correct' : 'feedback-incorrect'}`} dir="rtl"><strong>{answers[index] === item.correctAnswer ? 'إجابة صحيحة' : 'إجابة خاطئة'}</strong>{item.explanation}</p>}
+          {answers[index] !== undefined && <p className={`question-feedback ${answers[index] === item.correctAnswer ? 'feedback-correct' : 'feedback-incorrect'}`} dir="rtl"><strong>{answers[index] === item.correctAnswer ? 'إجابة صحيحة' : 'إجابة خاطئة'}</strong><MixedExplanation text={item.explanation} /></p>}
         </article>
       ))}
     </div>
