@@ -6,6 +6,13 @@ const keyMap = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft
 const keyAction = key => keyMap[key] || keyMap[key.toLowerCase()];
 const snapshot = game => ({ score: game.score, lives: game.lives, level: game.level, over: game.over, won: game.won, serving: game.serving });
 
+function createRound(id) {
+  const game = createGame(id);
+  // Start the first ball automatically; later serves remain player-controlled.
+  if (id === 'brick') stepGame(game, 1 / 120, { fire: true });
+  return game;
+}
+
 function GamePreview({ id }) {
   const canvas = useRef(null);
   useEffect(() => { drawGame(canvas.current.getContext('2d'), createGame(id, () => 0.65)); }, [id]);
@@ -14,10 +21,9 @@ function GamePreview({ id }) {
 
 function GameBoard({ gameInfo, onBack }) {
   const game = useRef(null);
-  if (!game.current) game.current = createGame(gameInfo.id);
+  if (!game.current) game.current = createRound(gameInfo.id);
   const [hud, setHud] = useState(() => snapshot(game.current));
-  const [running, setRunning] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [running, setRunning] = useState(true);
   const canvas = useRef(null);
   const input = useRef({});
   const swipe = useRef(null);
@@ -28,21 +34,16 @@ function GameBoard({ gameInfo, onBack }) {
   }
 
   function toggle() {
-    if (game.current.over) {
-      game.current = createGame(gameInfo.id);
-      setHud(snapshot(game.current));
-    }
+    if (game.current.over) { reset(); return; }
     clearInput();
-    setStarted(true);
-    setRunning(old => !old || game.current.over);
+    setRunning(old => !old);
     canvas.current?.focus({ preventScroll: true });
   }
 
   function reset() {
-    game.current = createGame(gameInfo.id);
+    game.current = createRound(gameInfo.id);
     clearInput();
     setHud(snapshot(game.current));
-    setStarted(true);
     setRunning(true);
     canvas.current?.focus({ preventScroll: true });
   }
@@ -103,7 +104,6 @@ function GameBoard({ gameInfo, onBack }) {
     if (!action) return;
     event.preventDefault();
     if (!running && !game.current.over && !event.repeat) {
-      setStarted(true);
       setRunning(true);
       if (gameInfo.id === 'snake') turnSnake(game.current, action);
       else {
@@ -158,7 +158,7 @@ function GameBoard({ gameInfo, onBack }) {
         <button type="button" className="arcade-back" onClick={onBack}>← All games</button>
         <h3>{gameInfo.name}</h3>
         <div className="arcade-toolbar-actions">
-          <button type="button" className="arcade-small" onClick={toggle}>{hud.over ? 'Play again' : running ? 'Pause' : started ? 'Resume' : 'Play'}</button>
+          <button type="button" className="arcade-small" onClick={toggle}>{hud.over ? 'Play again' : running ? 'Pause' : 'Resume'}</button>
           <button type="button" className="arcade-small" onClick={reset}>Restart</button>
         </div>
       </div>
@@ -166,9 +166,9 @@ function GameBoard({ gameInfo, onBack }) {
       <div className="arcade-screen">
         <canvas ref={canvas} width={WIDTH} height={HEIGHT} tabIndex={0} aria-label={`${gameInfo.name} playfield. ${gameInfo.instructions}`} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={clearInput} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} />
         {!running && <div className="arcade-overlay">
-          <p>{hud.over ? hud.won ? 'Board cleared!' : 'Game over' : started ? 'Paused' : gameInfo.name}</p>
+          <p>{hud.over ? hud.won ? 'Board cleared!' : 'Game over' : 'Paused'}</p>
           {hud.over && <span>Final score: {hud.score}</span>}
-          <button type="button" className="exam-primary" onClick={hud.over ? reset : toggle}>{hud.over ? 'Play again' : started ? 'Resume' : 'Play'}</button>
+          <button type="button" className="exam-primary" onClick={hud.over ? reset : toggle}>{hud.over ? 'Play again' : 'Resume'}</button>
         </div>}
         {running && hud.serving && <span className="arcade-serve">Press Space or Launch</span>}
       </div>
