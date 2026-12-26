@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import StudyText from './components/StudyText';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -87,29 +88,19 @@ async function prepareImageForAI(dataUrl, maxDimension = 1800, quality = 0.85) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
-// Isolate English technical terms in RTL text without altering the original content.
-function MixedExplanation({ text }) {
-  const parts = text.split(/([A-Za-z0-9]+(?:[ \t./_‑–-]+[A-Za-z0-9]+)*(?:\+\+|#)?)/g);
-  return parts.map((part, index) =>
-    /[A-Za-z]/.test(part)
-      ? <bdi className="inline-english" dir="ltr" key={index}>{part}</bdi>
-      : part
-  );
-}
-
 function ExplanationBody({ explanation, slideNumber }) {
   return (
     <>
-      <h1 className="explanation-title" dir="auto">{explanation.title}</h1>
-      {explanation.overview && <p className="explanation-overview"><MixedExplanation text={explanation.overview} /></p>}
+      <h1 className="explanation-title" dir="auto"><StudyText text={explanation.title} /></h1>
+      {explanation.overview && <p className="explanation-overview"><StudyText text={explanation.overview} highlightEnglish /></p>}
       {explanation.sections?.map((section, sectionIndex) => (
         <section className="explanation-section" key={`${section.heading}-${sectionIndex}`}>
-          <h2 dir="auto">{section.heading}</h2>
+          <h2 dir="auto"><StudyText text={section.heading} /></h2>
           <ul>
             {section.bullets?.map((bullet, bulletIndex) => (
               <li key={`${bullet.english}-${bulletIndex}`}>
-                <strong dir="ltr">{bullet.english}</strong>
-                <span><MixedExplanation text={bullet.explanation} /></span>
+                <strong dir="ltr"><StudyText text={bullet.english} /></strong>
+                <span className="explanation-detail"><StudyText text={bullet.explanation} highlightEnglish /></span>
                 {bullet.contextOffsets?.length > 0 && (
                   <small className="context-reference" dir="ltr">
                     Context: {bullet.contextOffsets.map(offset => `Slide ${slideNumber + offset}`).join(' · ')}
@@ -132,7 +123,7 @@ function QuestionsBody({ questions }) {
       <h1 className="explanation-title">Practice Questions</h1>
       {questions.map((item, index) => (
         <article className="question-item" key={`${item.question}-${index}`}>
-          <h2><span className="question-number">Q{index + 1}</span>{item.question}</h2>
+          <h2><span className="question-number">Q{index + 1}</span><span className="question-text"><StudyText text={item.question} /></span></h2>
           <div className="question-options">
             {item.options?.map((option, optionIndex) => {
               const selected = answers[index];
@@ -149,13 +140,13 @@ function QuestionsBody({ questions }) {
                   disabled={answered}
                 >
                   <span className="option-letter">{String.fromCharCode(65 + optionIndex)}</span>
-                  <span>{option}</span>
+                  <span className="question-text"><StudyText text={option} /></span>
                   {className && <span className="answer-mark">{className === 'correct' ? '✓' : '✕'}</span>}
                 </button>
               );
             })}
           </div>
-          {answers[index] !== undefined && <p className={`question-feedback ${answers[index] === item.correctAnswer ? 'feedback-correct' : 'feedback-incorrect'}`} dir="rtl"><strong>{answers[index] === item.correctAnswer ? 'إجابة صحيحة' : 'إجابة خاطئة'}</strong><MixedExplanation text={item.explanation} /></p>}
+          {answers[index] !== undefined && <p className={`question-feedback ${answers[index] === item.correctAnswer ? 'feedback-correct' : 'feedback-incorrect'}`} dir="rtl"><strong>{answers[index] === item.correctAnswer ? 'إجابة صحيحة' : 'إجابة خاطئة'}</strong><StudyText text={item.explanation} highlightEnglish /></p>}
         </article>
       ))}
     </div>
