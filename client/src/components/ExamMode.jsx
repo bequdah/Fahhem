@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
+import WaitingArcade from './WaitingArcade';
 
 const counts = [5, 10, 15, 20, 30];
 const difficulties = ['easy', 'medium', 'hard', 'mixed'];
@@ -12,6 +13,8 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
   const [count, setCount] = useState(slides.length < 2 ? 5 : 10);
   const [difficulty, setDifficulty] = useState('mixed');
   const [phase, setPhase] = useState('setup');
+  const [gamesOpen, setGamesOpen] = useState(false);
+  const gamesOpenRef = useRef(false);
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [index, setIndex] = useState(0);
@@ -31,7 +34,19 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
   const answered = Object.keys(answers).length;
   const score = questions.filter((q, i) => answers[i] === q.correctAnswer).length;
 
+  function showGames() {
+    gamesOpenRef.current = true;
+    setGamesOpen(true);
+  }
+
+  function leaveGames() {
+    gamesOpenRef.current = false;
+    setGamesOpen(false);
+    setPhase(current => current === 'ready' ? 'exam' : current);
+  }
+
   function close() {
+    leaveGames();
     if (request.current) {
       request.current.abort();
       request.current = null;
@@ -51,9 +66,10 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
     function handleKey(event) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        close();
+        if (gamesOpenRef.current) leaveGames();
+        else close();
       } else if (event.key === 'Tab') {
-        const controls = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+        const controls = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]')];
         const first = controls[0], last = controls.at(-1);
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -67,7 +83,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
     };
   }, [open]);
 
-  useEffect(() => { content.current?.scrollTo({ top: 0 }); }, [phase, index, open]);
+  useEffect(() => { if (phase !== 'ready') content.current?.scrollTo({ top: 0 }); }, [phase, index, open]);
 
   async function generate() {
     if (!validCount || request.current) return;
@@ -75,6 +91,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
     request.current = controller;
     const timeout = setTimeout(() => controller.abort(new Error('تأخر تجهيز الامتحان. جرّب مرة ثانية.')), 360000);
     setError('');
+    leaveGames();
     setPhase('loading');
     try {
       const sources = [];
@@ -102,9 +119,10 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
       setIndex(0);
       setConfirm(false);
       setMissesOnly(true);
-      setPhase('exam');
+      setPhase(gamesOpenRef.current ? 'ready' : 'exam');
     } catch (err) {
       if (request.current !== controller) return;
+      leaveGames();
       setError(controller.signal.aborted ? controller.signal.reason?.message || 'تأخر تجهيز الامتحان.' : err.message);
       setPhase('setup');
     } finally {
@@ -158,7 +176,21 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
               <button type="button" className="exam-primary" disabled={!validCount} onClick={generate}>Start exam</button>
             </div>
           )}
-          {phase === 'loading' && <div className="exam-loading" role="status"><span className="loading-spinner" aria-hidden="true" /><h2>Preparing your exam</h2><p className="exam-muted">Analyzing slide content in small batches. Larger exams may take a few minutes.</p><button className="exam-secondary" type="button" onClick={close}>Cancel</button></div>}
+          {(phase === 'loading' || phase === 'ready') && (
+            gamesOpen ? <>
+              <div className={`exam-wait-status ${phase === 'ready' ? 'ready' : ''}`}>
+                {phase === 'loading' && <span className="loading-spinner" aria-hidden="true" />}
+                <div role="status"><strong>{phase === 'ready' ? 'Your exam is ready' : 'Preparing your exam'}</strong><p>{phase === 'ready' ? 'Start whenever you are ready.' : 'Generation continues while you play.'}</p></div>
+                {phase === 'ready' ? <button type="button" className="exam-primary" onClick={leaveGames}>Start exam</button> : <button type="button" className="exam-secondary arcade-wait-exit" onClick={leaveGames}>Back to waiting</button>}
+              </div>
+              <WaitingArcade ready={phase === 'ready'} />
+            </> : phase === 'loading' ? <div className="exam-loading">
+              <span className="loading-spinner" aria-hidden="true" />
+              <div role="status"><h2>Preparing your exam</h2><p className="exam-muted">Analyzing slide content in small batches. Larger exams may take a few minutes.</p></div>
+              <button className="exam-arcade-trigger" type="button" dir="rtl" onClick={showGames}>زهقان تستنى؟ اكبس علي</button>
+              <button className="exam-secondary" type="button" onClick={close}>Cancel</button>
+            </div> : <div className="exam-loading"><h2>Your exam is ready</h2><button className="exam-primary" type="button" onClick={leaveGames}>Start exam</button></div>
+          )}
           {phase === 'exam' && question && <>
             <div className="exam-progress-label"><span>Question {index + 1} of {questions.length}</span><span>{answered} answered</span></div>
             <progress className="exam-progress" value={answered} max={questions.length} aria-label="Questions answered" />
