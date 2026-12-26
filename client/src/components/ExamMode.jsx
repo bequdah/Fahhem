@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import StudyText from './StudyText';
+
+const counts = [5, 10, 15, 20, 30];
+const difficulties = ['easy', 'medium', 'hard', 'mixed'];
+const letters = ['A', 'B', 'C', 'D'];
+
+export default function ExamMode({ open, slides, prepareImage, onClose, onReview }) {
+  const [scope, setScope] = useState('all');
+  const [from, setFrom] = useState('1');
+  const [to, setTo] = useState(String(slides.length));
+  const [count, setCount] = useState(slides.length < 2 ? 5 : 10);
+  const [difficulty, setDifficulty] = useState('mixed');
+  const [phase, setPhase] = useState('setup');
+  const [questions, setQuestions] = useState([]);
+  const [answers, setAnswers] = useState({});
+  const [index, setIndex] = useState(0);
+  const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [missesOnly, setMissesOnly] = useState(true);
+  const request = useRef(null);
+  const dialog = useRef(null);
+  const closeButton = useRef(null);
+  const content = useRef(null);
+
+  const start = scope === 'all' ? 1 : Number(from);
+  const end = scope === 'all' ? slides.length : Number(to);
+  const validRange = Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start && end <= slides.length;
+  const validCount = validRange && count <= (end - start + 1) * 5;
+  const sourceCount = validCount ? Math.min(end - start + 1, count * 2, 30) : 0;
+  const answered = Object.keys(answers).length;
+  const score = questions.filter((q, i) => answers[i] === q.correctAnswer).length;
+
+  function close() {
+    if (request.current) {
+      request.current.abort();
+      request.current = null;
+      setPhase('setup');
+    }
+    setConfirm(false);
+    onClose();
+  }
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    closeButton.current?.focus();
+    function handleKey(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      } else if (event.key === 'Tab') {
+        const controls = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+        const first = controls[0], last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    }
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKey);
+      previousFocus?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  useEffect(() => { content.current?.scrollTo({ top: 0 }); }, [phase, index, open]);
+
+  async function generate() {
+    if (!validCount || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = setTimeout(() => controller.abort(new Error('تأخر تجهيز الامتحان. جرّب مرة ثانية.')), 360000);
+    setError('');
+    setPhase('loading');
+    try {
+      const sources = [];
+      for (let i = 0; i < sourceCount; i++) {
+        controller.signal.throwIfAborted();
+        const number = sourceCount === 1 ? start : start + Math.round(i * (end - start) / (sourceCount - 1));
+        const slide = slides[number - 1];
+        let image = await prepareImage(slide.image, 1200, 0.72);
+        if (image.length > 300000) image = await prepareImage(slide.image, 960, 0.55);
+        if (image.length > 300000) image = await prepareImage(slide.image, 720, 0.45);
+        if (image.length > 300000) throw new Error('تعذر ضغط صورة ضمن الحد المطلوب.');
+        sources.push({ number, image, text: slide.text?.slice(0, 12000) || '' });
+      }
+      controller.signal.throwIfAborted();
+      const response = await fetch('/api/exam', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        body: JSON.stringify({ count, difficulty, range: { start, end }, slides: sources }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'تعذر تجهيز الامتحان.');
+      if (!Array.isArray(result?.questions) || result.questions.length !== count) throw new Error('لم يتم استلام امتحان صالح.');
+      if (request.current !== controller) return;
+      setQuestions(result.questions);
+      setAnswers({});
+      setIndex(0);
+      setConfirm(false);
+      setMissesOnly(true);
+      setPhase('exam');
+    } catch (err) {
+      if (request.current !== controller) return;
+      setError(controller.signal.aborted ? controller.signal.reason?.message || 'تأخر تجهيز الامتحان.' : err.message);
+      setPhase('setup');
+    } finally {
+      clearTimeout(timeout);
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  function submit() {
+    if (answered < questions.length && !confirm) { setConfirm(true); return; }
+    setConfirm(false);
+    setPhase('results');
+  }
+
+  if (!open) return null;
+  const question = questions[index];
+  const groups = new Map();
+  if (phase === 'results') questions.forEach((q, i) => {
+    const key = q.sourceSlide;
+    const item = groups.get(key) || { correct: 0, total: 0, topics: new Set() };
+    item.total++;
+    if (answers[i] === q.correctAnswer) item.correct++;
+    item.topics.add(q.topic);
+    groups.set(key, item);
+  });
+
+  return (
+    <div className="explanation-backdrop">
+      <section ref={dialog} className="explanation-modal exam-modal" role="dialog" aria-modal="true" aria-labelledby="exam-title" dir="ltr">
+        <header className="explanation-header exam-header">
+          <div><p className="explanation-brand">FA<span>HH</span>EM</p><h1 id="exam-title">Exam Mode</h1></div>
+          <button ref={closeButton} className="close-explanation" type="button" aria-label="Close exam" onClick={close}>×</button>
+        </header>
+        <div ref={content} className="exam-content">
+          {phase === 'setup' && (
+            <div className="exam-setup">
+              <h2>Configure your exam</h2>
+              <p className="exam-muted">Test your understanding of the lecture, without hints until you submit.</p>
+              <fieldset><legend>Slide range</legend>
+                <div className="exam-segments">
+                  <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Entire lecture <small>{slides.length} slides</small></button>
+                  <button type="button" aria-pressed={scope === 'range'} onClick={() => setScope('range')}>Custom range</button>
+                </div>
+                {scope === 'range' && <div className="exam-range"><label>From slide<input type="number" min="1" max={slides.length} value={from} onChange={e => setFrom(e.target.value)} /></label><label>To slide<input type="number" min="1" max={slides.length} value={to} onChange={e => setTo(e.target.value)} /></label></div>}
+              </fieldset>
+              <fieldset><legend>Number of questions</legend><div className="exam-segments exam-counts">{counts.map(n => <button key={n} type="button" aria-pressed={count === n} disabled={!validRange || n > (end - start + 1) * 5} onClick={() => setCount(n)}>{n}</button>)}</div></fieldset>
+              <fieldset><legend>Difficulty</legend><div className="exam-segments exam-difficulties">{difficulties.map(level => <button key={level} type="button" aria-pressed={difficulty === level} onClick={() => setDifficulty(level)}>{level}</button>)}</div></fieldset>
+              {!validCount && <p className="exam-error" role="status">Choose a valid range and question count (up to 5 questions per slide).</p>}
+              {validCount && sourceCount < end - start + 1 && <p className="exam-muted">For this exam, {sourceCount} slides are sampled evenly across your selected range.</p>}
+              {error && <p className="exam-error" role="alert" dir="rtl">{error}</p>}
+              <button type="button" className="exam-primary" disabled={!validCount} onClick={generate}>Start exam</button>
+            </div>
+          )}
+          {phase === 'loading' && <div className="exam-loading" role="status"><span className="loading-spinner" aria-hidden="true" /><h2>Preparing your exam</h2><p className="exam-muted">Analyzing slide content in small batches. Larger exams may take a few minutes.</p><button className="exam-secondary" type="button" onClick={close}>Cancel</button></div>}
+          {phase === 'exam' && question && <>
+            <div className="exam-progress-label"><span>Question {index + 1} of {questions.length}</span><span>{answered} answered</span></div>
+            <progress className="exam-progress" value={answered} max={questions.length} aria-label="Questions answered" />
+            <div className="exam-question-nav" aria-label="Question navigation">{questions.map((_, i) => <button key={i} type="button" className={answers[i] !== undefined ? 'answered' : ''} aria-current={index === i ? 'step' : undefined} aria-label={`Question ${i + 1}${answers[i] !== undefined ? ', answered' : ''}`} onClick={() => { setIndex(i); setConfirm(false); }}>{i + 1}</button>)}</div>
+            <h2 className="exam-question"><StudyText text={question.question} /></h2>
+            <div className="exam-options">{question.options.map((option, i) => <button key={i} type="button" className={`exam-option ${answers[index] === i ? 'chosen' : ''}`} aria-pressed={answers[index] === i} onClick={() => { setAnswers(old => ({ ...old, [index]: i })); setConfirm(false); }}><span className="exam-letter">{letters[i]}</span><span><StudyText text={option} /></span></button>)}</div>
+            {confirm && <p className="exam-error" role="alert">{questions.length - answered} unanswered questions will be marked incorrect. Submit anyway?</p>}
+            <div className="exam-controls"><button type="button" className="exam-secondary" disabled={index === 0} onClick={() => { setIndex(i => i - 1); setConfirm(false); }}>Previous</button><button type="button" className="exam-secondary" disabled={index === questions.length - 1} onClick={() => { setIndex(i => i + 1); setConfirm(false); }}>Next</button><button type="button" className="exam-primary" onClick={submit}>{confirm ? 'Confirm submission' : 'Submit exam'}</button></div>
+          </>}
+          {phase === 'results' && <>
+            <div className="exam-score"><div><p className="exam-muted">Your score</p><strong>{Math.round(score / questions.length * 100)}%</strong></div><div><h2>{score} / {questions.length} correct</h2><p className="exam-muted">{questions.length - score} to review · {questions.length - answered} unanswered</p></div></div>
+            <h2 className="exam-section-title">Performance by slide</h2>
+            <div className="exam-breakdown">{[...groups].sort((a, b) => a[0] - b[0]).map(([slide, item]) => <div className="exam-breakdown-row" key={slide}><div><button type="button" className="exam-link" onClick={() => onReview(slide)}>Slide {slide}</button><p className="exam-muted">{[...item.topics].join(' · ')}</p></div><progress value={item.correct} max={item.total} aria-label={`Slide ${slide} score`} /><strong>{item.correct}/{item.total}</strong></div>)}</div>
+            <div className="exam-review-header"><h2 className="exam-section-title">Review answers</h2><label><input type="checkbox" checked={missesOnly} onChange={e => setMissesOnly(e.target.checked)} /> Mistakes only</label></div>
+            {missesOnly && score === questions.length && <p className="exam-muted">No mistakes. Great work!</p>}
+            {questions.map((q, i) => (!missesOnly || answers[i] !== q.correctAnswer) && <article key={i} className="exam-review"><div className="exam-review-meta"><span>Question {i + 1}</span><button type="button" className="exam-link" onClick={() => onReview(q.sourceSlide)}>Review slide {q.sourceSlide}</button></div><h3><StudyText text={q.question} /></h3><div className="exam-options">{q.options.map((option, j) => <div key={j} className={`exam-option ${j === q.correctAnswer ? 'correct' : answers[i] === j ? 'incorrect' : ''}`}><span className="exam-letter">{letters[j]}</span><span><StudyText text={option} />{j === q.correctAnswer && <small>Correct answer</small>}{answers[i] === j && <small>Your answer</small>}</span></div>)}</div>{answers[i] === undefined && <p className="exam-muted">Not answered</p>}<p className="exam-feedback" dir="rtl"><StudyText text={q.explanation} highlightEnglish /></p></article>)}
+            <button type="button" className="exam-primary" onClick={() => { setQuestions([]); setAnswers({}); setPhase('setup'); }}>New exam</button>
+          </>}
+        </div>
+      </section>
+    </div>
+  );
+}
