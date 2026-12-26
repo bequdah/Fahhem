@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -171,9 +171,9 @@ function App() {
   const [study, setStudy] = useState(null);
   const activeRequest = useRef(null);
   const modalClose = useRef(null);
-  const optionsClose = useRef(null);
+  const optionsMenu = useRef(null);
+  const [menuPosition, setMenuPosition] = useState(null);
   const returnFocus = useRef(null);
-  const modalOpen = Boolean(study || selectedSlide);
   const studyOpen = Boolean(study);
 
   function closeStudy() {
@@ -185,7 +185,7 @@ function App() {
   useEffect(() => () => activeRequest.current?.abort(), []);
 
   useEffect(() => {
-    if (!modalOpen) return;
+    if (!studyOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     function onKeyDown(event) {
@@ -215,12 +215,81 @@ function App() {
       document.removeEventListener('keydown', onKeyDown);
       returnFocus.current?.focus();
     };
-  }, [modalOpen]);
+  }, [studyOpen]);
 
   useEffect(() => {
-    if (selectedSlide) optionsClose.current?.focus();
-    else if (studyOpen) modalClose.current?.focus();
-  }, [selectedSlide, studyOpen]);
+    if (studyOpen) modalClose.current?.focus();
+  }, [studyOpen]);
+
+  // The action menu is a non-modal popover. Keep it attached to its trigger
+  // without trapping focus or locking the document's scroll.
+  useLayoutEffect(() => {
+    if (!selectedSlide) return;
+    const anchor = returnFocus.current;
+    const menu = optionsMenu.current;
+    if (!anchor || !menu) return;
+
+    function positionMenu() {
+      const rect = anchor.getBoundingClientRect();
+      const bounds = menu.getBoundingClientRect();
+      const margin = 12;
+      const gap = 8;
+      if (rect.bottom < 0 || rect.top > window.innerHeight) {
+        setSelectedSlide(null);
+        return;
+      }
+      const left = Math.max(margin, Math.min(rect.right - bounds.width, window.innerWidth - bounds.width - margin));
+      const below = rect.bottom + gap;
+      const above = rect.top - bounds.height - gap;
+      const fitsBelow = below + bounds.height <= window.innerHeight - margin;
+      const top = Math.max(margin, Math.min(fitsBelow ? below : above, window.innerHeight - bounds.height - margin));
+      setMenuPosition({ top, left });
+    }
+
+    function outsidePointer(event) {
+      if (!menu.contains(event.target) && !anchor.contains(event.target)) setSelectedSlide(null);
+    }
+
+    function outsideFocus(event) {
+      if (!menu.contains(event.target) && !anchor.contains(event.target)) setSelectedSlide(null);
+    }
+
+    function menuKeys(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSelectedSlide(null);
+        anchor.focus({ preventScroll: true });
+      } else if (event.key === 'Tab' && menu.contains(document.activeElement)) {
+        setSelectedSlide(null);
+        anchor.focus({ preventScroll: true });
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (menu.contains(document.activeElement) || document.activeElement === anchor)) {
+        event.preventDefault();
+        const items = [...menu.querySelectorAll('[role="menuitem"]')];
+        const index = items.indexOf(document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (index + 1) % items.length : (index <= 0 ? items.length - 1 : index - 1);
+        items[next]?.focus({ preventScroll: true });
+      }
+    }
+
+    positionMenu();
+    window.addEventListener('resize', positionMenu);
+    window.addEventListener('scroll', positionMenu, { passive: true, capture: true });
+    document.addEventListener('pointerdown', outsidePointer);
+    document.addEventListener('focusin', outsideFocus);
+    document.addEventListener('keydown', menuKeys);
+    return () => {
+      window.removeEventListener('resize', positionMenu);
+      window.removeEventListener('scroll', positionMenu, true);
+      document.removeEventListener('pointerdown', outsidePointer);
+      document.removeEventListener('focusin', outsideFocus);
+      document.removeEventListener('keydown', menuKeys);
+    };
+  }, [selectedSlide]);
+
+  const menuPositioned = Boolean(menuPosition);
+  useEffect(() => {
+    if (selectedSlide && menuPositioned) optionsMenu.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [selectedSlide, menuPositioned]);
 
   function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -338,7 +407,8 @@ function App() {
     if (!isLoading && !activeRequest.current) {
       returnFocus.current = event.currentTarget;
       setCurrentIndex(slide.number - 1);
-      setSelectedSlide(slide);
+      setMenuPosition(null);
+      setSelectedSlide(current => current?.number === slide.number ? null : slide);
     }
   }
 
@@ -351,28 +421,31 @@ function App() {
           </span>
           <label className="reader-upload upload-button">
             {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
-            <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || modalOpen} />
+            <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || studyOpen} />
           </label>
         </header>
         {uploadError && <p className="reader-error error-message" role="alert">{uploadError}</p>}
 
         {selectedSlide && (
-          <div className="slide-options-backdrop" role="presentation" onClick={() => setSelectedSlide(null)}>
-            <section className="slide-options" dir="ltr" role="dialog" aria-modal="true" aria-labelledby="slide-options-title" onClick={(event) => event.stopPropagation()}>
-              <button ref={optionsClose} className="close-options" type="button" aria-label="Close" onClick={() => setSelectedSlide(null)}>×</button>
-              <p className="options-brand">FA<span>HH</span>EM</p>
-              <h2 id="slide-options-title">What would you like to do with this slide?</h2>
-              <div className="slide-option-list">
-                <button type="button" className="slide-option explain-option" onClick={() => requestStudy(selectedSlide, 'explain')}>
-                  <strong>Explain Slide</strong>
-                  <small>Get a clear and simple explanation of the slide</small>
-                </button>
-                <button type="button" className="slide-option questions-option" onClick={() => requestStudy(selectedSlide, 'questions')}>
-                  <strong>Build Questions</strong>
-                  <small>Turn the slide content into review questions</small>
-                </button>
-              </div>
-            </section>
+          <div
+            ref={optionsMenu}
+            id="slide-study-menu"
+            className="slide-study-menu"
+            role="menu"
+            aria-label={`Study actions for slide ${selectedSlide.number}`}
+            dir="ltr"
+            style={menuPosition ? { top: menuPosition.top, left: menuPosition.left } : { visibility: 'hidden' }}
+          >
+            <button type="button" role="menuitem" className="slide-study-action" onClick={() => requestStudy(selectedSlide, 'explain')}>
+              <span aria-hidden="true" className="study-menu-icon study-menu-book" />
+              <span>Explain Slide</span>
+              <span aria-hidden="true" className="study-menu-chevron" />
+            </button>
+            <button type="button" role="menuitem" className="slide-study-action" onClick={() => requestStudy(selectedSlide, 'questions')}>
+              <span aria-hidden="true" className="study-menu-icon study-menu-list" />
+              <span>Build Questions</span>
+              <span aria-hidden="true" className="study-menu-chevron" />
+            </button>
           </div>
         )}
 
@@ -410,6 +483,9 @@ function App() {
                     type="button"
                     className="explain-slide-button"
                     aria-label={`فهمني - Slide ${slide.number}`}
+                    aria-haspopup="menu"
+                    aria-expanded={selectedSlide?.number === slide.number}
+                    aria-controls={selectedSlide?.number === slide.number ? 'slide-study-menu' : undefined}
                     disabled={isLoading || Boolean(study)}
                     onClick={(event) => {
                       event.stopPropagation();
