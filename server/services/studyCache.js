@@ -10,12 +10,20 @@ const pending = new Map();
 
 // The image is the primary study material. Page number, filename, model and OCR
 // fluctuations do not invalidate an identical rendered image. Prompt/schema changes do.
-export function studyCacheKey({ mode, instruction, schema, image }) {
-  return createHash('sha256')
+export function studyCacheKey({ mode, instruction, schema, image, context = [] }) {
+  const hash = createHash('sha256')
     .update(JSON.stringify({ version: 1, mode, instruction, schema, mimeType: image.mime_type }))
     .update('\0')
-    .update(Buffer.from(image.data, 'base64'))
-    .digest('hex');
+    .update(Buffer.from(image.data, 'base64'));
+  // Include the ordered candidate window, even if the model only needs its inner ring.
+  // Relative offsets avoid tying reusable explanations to absolute page numbers.
+  for (const { offset, image: neighbor } of context) {
+    hash.update('\0').update(JSON.stringify({
+      offset, mimeType: neighbor.mime_type,
+      digest: createHash('sha256').update(Buffer.from(neighbor.data, 'base64')).digest('hex'),
+    }));
+  }
+  return hash.digest('hex');
 }
 
 async function readEntry(path, validate) {

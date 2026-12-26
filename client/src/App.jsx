@@ -74,9 +74,9 @@ function loadImage(dataUrl) {
   });
 }
 
-async function prepareImageForAI(dataUrl) {
+async function prepareImageForAI(dataUrl, maxDimension = 1800, quality = 0.85) {
   const image = await loadImage(dataUrl);
-  const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+  const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -84,7 +84,7 @@ async function prepareImageForAI(dataUrl) {
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', quality);
 }
 
 // Isolate English technical terms in RTL text without altering the original content.
@@ -97,7 +97,7 @@ function MixedExplanation({ text }) {
   );
 }
 
-function ExplanationBody({ explanation }) {
+function ExplanationBody({ explanation, slideNumber }) {
   return (
     <>
       <h1 className="explanation-title" dir="auto">{explanation.title}</h1>
@@ -110,6 +110,11 @@ function ExplanationBody({ explanation }) {
               <li key={`${bullet.english}-${bulletIndex}`}>
                 <strong dir="ltr">{bullet.english}</strong>
                 <span><MixedExplanation text={bullet.explanation} /></span>
+                {bullet.contextOffsets?.length > 0 && (
+                  <small className="context-reference" dir="ltr">
+                    Context: {bullet.contextOffsets.map(offset => `Slide ${slideNumber + offset}`).join(' · ')}
+                  </small>
+                )}
               </li>
             ))}
           </ul>
@@ -372,15 +377,30 @@ function App() {
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 65000);
+    }, mode === 'explain' && slides.length > 1 ? 100000 : 65000);
 
     try {
       const image = await prepareImageForAI(slide.image);
+      const context = [];
+      if (mode === 'explain') {
+        // Candidate images stay within the current uploaded lecture. The server
+        // initially sends only offsets ±1 to Gemini and expands at most once.
+        for (const offset of [-1, 1, -2, 2]) {
+          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          const neighbor = slides[slide.number - 1 + offset];
+          if (!neighbor) continue;
+          context.push({
+            offset,
+            text: neighbor.text,
+            image: await prepareImageForAI(neighbor.image, 1400, 0.78),
+          });
+        }
+      }
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
       const response = await fetch(`/api/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: slide.text, image }),
+        body: JSON.stringify({ text: slide.text, image, ...(context.length ? { context } : {}) }),
         signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
@@ -462,7 +482,7 @@ function App() {
                 </header>
                 <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
                   {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
-                  {study.status === 'success' && (study.mode === 'explain' ? <ExplanationBody explanation={study.data} /> : <QuestionsBody questions={study.data} />)}
+                  {study.status === 'success' && (study.mode === 'explain' ? <ExplanationBody explanation={study.data} slideNumber={study.slide} /> : <QuestionsBody questions={study.data} />)}
                   {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
                 </div>
               </section>
