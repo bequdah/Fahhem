@@ -79,6 +79,8 @@ test('both modes send image, text, schema and the configured model without key i
     assert.match(instruction, /STYLE EXAMPLES/);
     assert.match(instruction, /all question and option text stays English/);
     assert.match(instruction, /never copy unrelated examples/);
+    assert.match(instruction, /MATHEMATICAL NOTATION/);
+    assert.match(instruction, /left and right indices/);
     if (mode === 'explain') {
       assert.match(instruction, /STRICT SLIDE-ONLY SOURCE POLICY/);
       assert.match(instruction, /only source of academic content/);
@@ -276,6 +278,7 @@ function inspectContextRequest(options) {
   assert.match(body.systemInstruction.parts[0].text, /Explain ONLY the TARGET slide/);
   assert.match(body.systemInstruction.parts[0].text, /only academic sources/);
   assert.match(body.systemInstruction.parts[0].text, /Never cite an offset that was not supplied/);
+  assert.match(body.systemInstruction.parts[0].text, /MATHEMATICAL NOTATION/);
   assert.deepEqual(body.generationConfig.responseSchema.required, ['needsMoreContext']);
   return { offsets, parts };
 }
@@ -417,4 +420,24 @@ test('failed expanded generation and cancellation do not cache incomplete answer
   assert.equal(calls, 4);
   mock.mock.mockImplementation(async () => mockResult(contextAnswer()));
   assert.equal((await studySlide('explain', input)).cache, 'MISS');
+});
+
+
+test('math delimiters preserve superscripts, subscripts, arrows, fractions and matrices', () => {
+  const formula = String.raw`\[{}^{W}T_{O} = {}^{W}T_{C} \cdot {}^{C}T_{O}\]`;
+  const overview = String.raw`المحور \(X_{W}\) والزاوية \(\theta\) والمصفوفة \[\begin{bmatrix}a & b \\[2pt] c & d\end{bmatrix}\]`;
+  const data = { ...explanation, overview, sections: [{ heading: 'Frame transformation', bullets: [{ english: formula, explanation: String.raw`هون \(\overleftarrow{W}_{TC}\) و \(\frac{a}{b}\)` }] }] };
+  assert.deepEqual(validateExplanation(data), data);
+  const quiz = { questions: questions.questions.map((item, index) => ({
+    ...item, question: String.raw`Calculate \(x_{i}^{2}\)`,
+    options: [String.raw`\(\theta_1\)`, String.raw`\(\theta_2\)`, 'None', 'All'],
+    explanation: String.raw`القيمة \(\frac{a}{b}\)`,
+  })) };
+  assert.deepEqual(validateQuestions(quiz), quiz.questions);
+});
+
+test('unbalanced or mismatched math delimiters are rejected', () => {
+  for (const overview of [String.raw`\(x_i`, String.raw`x_i\)`, String.raw`\(x_i\]`, String.raw`\[\(x_i\)\]`]) {
+    assert.throws(() => validateExplanation({ ...explanation, overview }), { status: 502 });
+  }
 });

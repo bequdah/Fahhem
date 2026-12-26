@@ -55,6 +55,10 @@ npm run dev
 
 ملاحظة: استخراج نص PDF محلي، وOCR قد يحتاج اتصالًا لتحميل ملفات اللغة والمحرك. عند فشله يستمر التحليل اعتمادًا على الصورة. يتم إرسال صورة السلايد المحدد والنص المساعد إلى Gemini عند طلب الأسئلة. عند طلب الشرح، يُستخدم السياق التدريجي الموضح أدناه، وليس المحاضرة كاملة.
 
+## Mathematical notation
+
+Gemini returns inline and display LaTeX math inside existing JSON text fields. The client lazily loads KaTeX when a formula is present and renders it left-to-right even inside Arabic. Indices, fractions, matrices and arrows should match the source image; ambiguous symbols are not guessed. Unsupported formulas fall back to safe text. Prompt changes invalidate the corresponding older cached answers automatically.
+
 ## Adaptive Slide Context
 
 - يجهّز المتصفح صورة السلايد الأساسي وصورًا مضغوطة للأربع صفحات المحيطة الموجودة فقط، ويرسلها إلى السيرفر المحلي.
