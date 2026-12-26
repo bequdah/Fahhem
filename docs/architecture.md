@@ -9,7 +9,7 @@ Fahhem/
 │   └── vite.config.js           # React and development API proxy
 ├── server/
 │   ├── server.js                # Express, health, request limits
-│   ├── routes/study.js          # /api/explain and /api/questions
+│   ├── routes/study.js          # /api/explain, /api/questions, /api/ask
 │   ├── services/aiService.js    # Gemini, prompts, schemas, validation
 │   ├── services/studyCache.js   # Persistent, local SHA-256 study result cache
 │   ├── cache/                   # Generated JSON results (ignored by Git)
@@ -25,6 +25,10 @@ Fahhem/
 3. Express checks request size. The shared study service checks the image payload and derives a SHA-256 key from the image bytes, operation, exact prompt/schema and, for contextual explanations, the sorted candidate context image digests and offsets. A valid cached result is returned immediately; a miss calls Gemini using the server-side key. Concurrent misses for the same key share one generation.
 4. On a miss, Gemini receives the target image and extracted text, plus existing immediate neighbors for explanations. If Gemini explicitly signals a missing dependency and outer neighbors exist, the server sends a single expanded request with those additional images. The context decision is not cached; only a validated final explanation is written atomically. The service validates citations against the supplied offsets and rejects invalid or interrupted output. No further expansion is permitted. Standalone images and questions use the previous path.
 5. React displays the explanation or interactive questions, converting relative source offsets into slide-number references. Closing the modal aborts the request and rejects stale results; the server also attempts to abort the upstream request on disconnect.
+
+## Follow-up questions
+
+After a slide explanation has loaded, the modal exposes a persistent composer. The browser reuses the current slide and context payload, sends the latest question with the prior explanation and at most six successful conversation turns, and renders the answer using the same math-aware text component. The server validates the question, history and context and explicitly treats previous answers as untrusted conversation context. It starts with immediate neighbors and any previously cited outer neighbors; at most one expansion is permitted. Questions and answers are not written to the shared study cache. Closing the modal aborts the request and discards its in-memory thread.
 
 ## Scope and limitations
 
