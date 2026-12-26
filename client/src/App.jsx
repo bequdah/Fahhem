@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import StudyText from './components/StudyText';
 import AskFahhem from './components/AskFahhem';
+import ExamMode from './components/ExamMode';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -156,6 +157,9 @@ function QuestionsBody({ questions }) {
 
 function App() {
   const [slides, setSlides] = useState([]);
+  const [examOpen, setExamOpen] = useState(false);
+  const examTrigger = useRef(null);
+  const [lectureVersion, setLectureVersion] = useState(0);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -349,6 +353,8 @@ function App() {
         : await readImage(file, setOcrProgress);
       if (!loadedSlides.length) throw new Error('الملف لا يحتوي على صفحات.');
       setSlides(loadedSlides);
+      setLectureVersion(version => version + 1);
+      setExamOpen(false);
       setCurrentIndex(0);
       window.scrollTo({ top: 0 });
     } catch (loadError) {
@@ -417,7 +423,7 @@ function App() {
   }
 
   function openSlideOptions(slide, event) {
-    if (!isLoading && !activeRequest.current) {
+    if (!isLoading && !activeRequest.current && !examOpen) {
       returnFocus.current = event.currentTarget;
       setCurrentIndex(slide.number - 1);
       setMenuPosition(null);
@@ -432,10 +438,13 @@ function App() {
           <span className="fahhem-wordmark" aria-label="Fahhem">
             <span>F</span><span>A</span><span className="accent">H</span><span className="accent">H</span><span>E</span><span>M</span>
           </span>
-          <label className="reader-upload upload-button">
-            {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
-            <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || studyOpen} />
-          </label>
+          <div className="reader-actions">
+            <button ref={examTrigger} type="button" className="reader-exam-button" disabled={isLoading || studyOpen || examOpen} onClick={() => { setSelectedSlide(null); setExamOpen(true); }}>Exam Mode</button>
+            <label className="reader-upload upload-button">
+              {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
+              <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || studyOpen || examOpen} />
+            </label>
+          </div>
         </header>
         {uploadError && <p className="reader-error error-message" role="alert">{uploadError}</p>}
 
@@ -462,6 +471,18 @@ function App() {
           </div>
         )}
 
+        <ExamMode key={lectureVersion} open={examOpen} slides={slides} prepareImage={prepareImageForAI} onClose={() => {
+          setExamOpen(false);
+          requestAnimationFrame(() => examTrigger.current?.focus({ preventScroll: true }));
+        }} onReview={number => {
+          setExamOpen(false);
+          setCurrentIndex(number - 1);
+          requestAnimationFrame(() => {
+            const page = document.querySelector(`[aria-label="Slide ${number}"]`);
+            page?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            page?.querySelector('button')?.focus({ preventScroll: true });
+          });
+        }} />
         <section className="reader-card" aria-label="Slide viewer">
           {study && (
             <div className="explanation-backdrop">
@@ -505,7 +526,7 @@ function App() {
                     aria-haspopup="menu"
                     aria-expanded={selectedSlide?.number === slide.number}
                     aria-controls={selectedSlide?.number === slide.number ? 'slide-study-menu' : undefined}
-                    disabled={isLoading || Boolean(study)}
+                    disabled={isLoading || Boolean(study) || examOpen}
                     onClick={(event) => {
                       event.stopPropagation();
                       openSlideOptions(slide, event);

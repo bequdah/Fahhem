@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { askSlide, generateStudy, getGeminiModel, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
+import { askSlide, buildExam, generateStudy, getGeminiModel, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
 import studyRouter from '../routes/study.js';
 import { studyCacheKey } from '../services/studyCache.js';
 
@@ -601,4 +601,112 @@ test('routes each task to its configured model and falls back to the shared sett
   assert.equal(models.at(-1), 'common-model');
   delete process.env.GEMINI_MODEL;
   assert.equal(getGeminiModel('explain'), 'gemini-2.5-flash');
+});
+
+const examInput = (difficulty = 'mixed', count = 10) => ({
+  count, difficulty, range: { start: 1, end: 4 },
+  slides: Array.from({ length: 4 }, (_, i) => ({ number: i + 1, image, text: 'Lecture material' })),
+});
+
+function examReply(body, overrides = {}) {
+  const parts = body.contents[0].parts;
+  const sourceNumbers = parts.filter(p => /^SOURCE SLIDE /.test(p.text || '')).map(p => Number(p.text.split(' ').at(-1)));
+  const count = body.generationConfig.responseSchema.properties.questions.minItems;
+  return { questions: Array.from({ length: count }, (_, i) => ({
+    question: `Question for slide ${sourceNumbers[0]} number ${i + 1}?`, options: ['A', 'B', 'C', 'D'],
+    correctAnswer: i % 4, explanation: 'هون السبب', topic: 'Lecture topic', sourceSlide: sourceNumbers[i % sourceNumbers.length], ...overrides,
+  })) };
+}
+
+test('exam batches use questions model and actual slide images; cache is scoped to settings and content', async t => {
+  await tempCache(t);
+  const previous = process.env.GEMINI_QUESTIONS_MODEL;
+  process.env.GEMINI_QUESTIONS_MODEL = 'exam-questions-model';
+  t.after(() => { if (previous === undefined) delete process.env.GEMINI_QUESTIONS_MODEL; else process.env.GEMINI_QUESTIONS_MODEL = previous; });
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls++;
+    assert.match(url, /exam-questions-model:generateContent$/);
+    const body = JSON.parse(options.body);
+    assert.equal(body.contents[0].parts.filter(p => p.inline_data).length, 2);
+    assert.match(body.systemInstruction.parts[0].text, /ONLY the supplied source slides/);
+    return mockResult(examReply(body));
+  });
+  const first = await buildExam(examInput());
+  assert.equal(first.cache, 'MISS');
+  assert.equal(first.data.length, 10);
+  assert.equal(calls, 2);
+  const cached = await buildExam(examInput());
+  assert.equal(cached.cache, 'HIT');
+  assert.deepEqual(cached.data, first.data);
+  assert.equal(calls, 2);
+  assert.equal((await buildExam(examInput('hard'))).cache, 'MISS');
+  const changed = examInput();
+  changed.slides[0].image = otherImage;
+  assert.equal((await buildExam(changed)).cache, 'MISS');
+  assert.equal(calls, 6);
+});
+
+test('exam rejects invalid settings, source numbers, duplicate answers and missing questions', async t => {
+  await tempCache(t);
+  let override = { sourceSlide: 99 };
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    const body = JSON.parse(options.body);
+    return mockResult(override === null ? { questions: [] } : examReply(body, override));
+  });
+  await assert.rejects(buildExam({ ...examInput(), count: 30 }), { status: 400 });
+  await assert.rejects(buildExam({ ...examInput(), difficulty: 'impossible' }), { status: 400 });
+  const wrongNumber = examInput();
+  wrongNumber.slides[1].number = 3;
+  await assert.rejects(buildExam(wrongNumber), { status: 400 });
+  assert.equal(calls, 0);
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  override = { options: ['A', 'a', 'C', 'D'] };
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  override = { question: 'Duplicate?' };
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  override = null;
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  assert.equal(calls, 4);
+});
+
+test('exam stops after cancellation and never caches an incomplete generation', async t => {
+  const directory = await tempCache(t);
+  const controller = new AbortController();
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    controller.abort();
+    return mockResult(examReply(JSON.parse(options.body)));
+  });
+  await assert.rejects(buildExam(examInput(), controller.signal), { name: 'AbortError' });
+  await delay(10);
+  assert.equal(calls, 1);
+  assert.deepEqual(await readdir(directory), []);
+});
+
+test('exam endpoint returns questions and cache status', async t => {
+  await tempCache(t);
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).includes('googleapis.com')) return originalFetch(url, options);
+    return mockResult(examReply(JSON.parse(options.body)));
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/api', studyRouter);
+  const server = app.listen(0);
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const request = () => fetch(`http://127.0.0.1:${server.address().port}/api/exam`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(examInput()),
+  });
+  const response = await request();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Fahhem-Cache'), 'MISS');
+  assert.equal((await response.json()).questions.length, 10);
+  const cached = await request();
+  assert.equal(cached.headers.get('X-Fahhem-Cache'), 'HIT');
+  await cached.json();
 });
