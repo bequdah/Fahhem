@@ -1,79 +1,100 @@
-import { useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import { extractTextFromImage } from './services/ocrService';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+import { useEffect, useRef, useState } from 'react';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-async function readPdf(file, onOcrProgress) {
-  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-  const slides = [];
-
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    const page = await pdf.getPage(pageNumber);
-    const viewport = page.getViewport({ scale: 1.5 });
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    const textContent = await page.getTextContent();
-    let text = textContent.items.map((item) => item.str).join(' ').replace(/\s+/g, ' ').trim();
-    if (!text) text = await extractTextFromImage(canvas, onOcrProgress);
-
-    slides.push({
-      number: pageNumber,
-      image: canvas.toDataURL('image/jpeg', 0.85),
-      text,
-    });
+async function tryOcr(image, onProgress) {
+  try {
+    const { extractTextFromImage } = await import('./services/ocrService');
+    return await extractTextFromImage(image, onProgress);
+  } catch (error) {
+    console.warn('OCR unavailable; continuing with the slide image.', error);
+    return null;
   }
-
-  return slides;
 }
 
-async function readImage(file, onOcrProgress) {
+async function readPdf(file, onProgress) {
+  const pdfjsLib = await import('pdfjs-dist');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  const task = pdfjsLib.getDocument({ data: await file.arrayBuffer() });
+  const slides = [];
+  let ocrAvailable = true;
+  try {
+    const pdf = await task.promise;
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1.5 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+      let text = '';
+      try {
+        const content = await page.getTextContent();
+        text = content.items.map((item) => item.str || '').join(' ').replace(/\s+/g, ' ').trim();
+      } catch (error) {
+        console.warn('PDF text unavailable; trying OCR.', error);
+      }
+      if (!text && ocrAvailable) {
+        const recognized = await tryOcr(canvas);
+        if (recognized === null) ocrAvailable = false;
+        else text = recognized;
+      }
+      slides.push({ number: pageNumber, image: canvas.toDataURL('image/jpeg', 0.85), text });
+      page.cleanup();
+      canvas.width = canvas.height = 0;
+      onProgress(Math.round(pageNumber / pdf.numPages * 100));
+    }
+    return slides;
+  } finally {
+    await task.destroy();
+  }
+}
+
+async function readImage(file, onProgress) {
   const image = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(new Error('تعذر قراءة الصورة.'));
     reader.readAsDataURL(file);
   });
-
-  const text = await extractTextFromImage(image, onOcrProgress);
+  // Validate that the image can actually be decoded before OCR or presentation.
+  await loadImage(image);
+  const text = (await tryOcr(image, onProgress)) || '';
+  onProgress(100);
   return [{ number: 1, image, text }];
 }
 
-function prepareImageForAI(dataUrl) {
-  return new Promise((resolve) => {
+function loadImage(dataUrl) {
+  return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => {
-      const maxWidth = 1400;
-      const scale = Math.min(1, maxWidth / image.width);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.7));
-    };
-    image.onerror = () => resolve(dataUrl);
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('تعذر قراءة صورة السلايد.'));
     image.src = dataUrl;
   });
 }
 
-function ExplanationBody({ explanation }) {
-  if (!explanation || typeof explanation === 'string') {
-    return <p>{explanation}</p>;
-  }
+async function prepareImageForAI(dataUrl) {
+  const image = await loadImage(dataUrl);
+  const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
 
+function ExplanationBody({ explanation }) {
   return (
     <>
-      <h1 className="explanation-title">{explanation.title}</h1>
+      <h1 className="explanation-title" dir="auto">{explanation.title}</h1>
       {explanation.overview && <p className="explanation-overview">{explanation.overview}</p>}
       {explanation.sections?.map((section, sectionIndex) => (
         <section className="explanation-section" key={`${section.heading}-${sectionIndex}`}>
-          <h2>{section.heading}</h2>
+          <h2 dir="auto">{section.heading}</h2>
           <ul>
             {section.bullets?.map((bullet, bulletIndex) => (
               <li key={`${bullet.english}-${bulletIndex}`}>
@@ -108,16 +129,18 @@ function QuestionsBody({ questions }) {
                 <button
                   type="button"
                   className={`question-option ${className}`}
-                  key={option}
+                  key={optionIndex}
                   onClick={() => setAnswers((current) => ({ ...current, [index]: optionIndex }))}
                   disabled={answered}
                 >
-                  {option}
+                  <span className="option-letter">{String.fromCharCode(65 + optionIndex)}</span>
+                  <span>{option}</span>
+                  {className && <span className="answer-mark">{className === 'correct' ? '✓' : '✕'}</span>}
                 </button>
               );
             })}
           </div>
-          {answers[index] !== undefined && <p className="question-feedback" dir="rtl">{item.explanation}</p>}
+          {answers[index] !== undefined && <p className={`question-feedback ${answers[index] === item.correctAnswer ? 'feedback-correct' : 'feedback-incorrect'}`} dir="rtl"><strong>{answers[index] === item.correctAnswer ? 'إجابة صحيحة' : 'إجابة خاطئة'}</strong>{item.explanation}</p>}
         </article>
       ))}
     </div>
@@ -129,102 +152,143 @@ function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
-  const [error, setError] = useState('');
-  const [explanation, setExplanation] = useState('');
-  const [explainingSlide, setExplainingSlide] = useState(null);
+  const [uploadError, setUploadError] = useState('');
   const [selectedSlide, setSelectedSlide] = useState(null);
-  const [questions, setQuestions] = useState(null);
+  const [study, setStudy] = useState(null);
+  const activeRequest = useRef(null);
+  const modalClose = useRef(null);
+  const optionsClose = useRef(null);
+  const returnFocus = useRef(null);
+  const modalOpen = Boolean(study || selectedSlide);
+  const studyOpen = Boolean(study);
+
+  function closeStudy() {
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setStudy(null);
+  }
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSelectedSlide(null);
+        closeStudy();
+      }
+      if (event.key === 'Tab') {
+        const dialog = document.querySelector('[aria-modal="true"]');
+        const controls = [...(dialog?.querySelectorAll('button:not(:disabled), [tabindex="0"]') || [])];
+        if (!controls.length) return;
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      returnFocus.current?.focus();
+    };
+  }, [modalOpen]);
+
+  useEffect(() => {
+    if (selectedSlide) optionsClose.current?.focus();
+    else if (studyOpen) modalClose.current?.focus();
+  }, [selectedSlide, studyOpen]);
 
   async function handleFileChange(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
-
-    setError('');
+    if (!file || isLoading) return;
+    setUploadError('');
     if (file.size > MAX_FILE_SIZE) {
-      setError('حجم الملف كبير. الحد الأقصى هو 25MB.');
+      setUploadError('حجم الملف كبير. الحد الأقصى هو 25MB.');
       return;
     }
-
     const isPdf = file.type === 'application/pdf';
     const isImage = file.type === 'image/png' || file.type === 'image/jpeg';
     if (!isPdf && !isImage) {
-      setError('الرجاء اختيار ملف PDF أو صورة PNG/JPG.');
+      setUploadError('الرجاء اختيار ملف PDF أو صورة PNG/JPG.');
       return;
     }
-
+    closeStudy();
+    setSelectedSlide(null);
     setIsLoading(true);
+    setOcrProgress(0);
     try {
-      setOcrProgress(0);
       const loadedSlides = isPdf
         ? await readPdf(file, setOcrProgress)
         : await readImage(file, setOcrProgress);
+      if (!loadedSlides.length) throw new Error('الملف لا يحتوي على صفحات.');
       setSlides(loadedSlides);
       setCurrentIndex(0);
+      window.scrollTo({ top: 0 });
     } catch (loadError) {
-      setSlides([]);
-      setError(loadError.message || 'تعذر معالجة الملف.');
+      setUploadError(loadError.message || 'تعذر معالجة الملف.');
     } finally {
       setIsLoading(false);
     }
   }
 
-  async function explainSlide(slide) {
-    if (explainingSlide !== null) return;
-    setExplainingSlide(slide.number);
-    setExplanation('');
-    setError('');
+  async function requestStudy(slide, mode) {
+    if (activeRequest.current) return;
+    setSelectedSlide(null);
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setStudy({ slide: slide.number, mode, status: 'loading' });
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 65000);
 
     try {
-      const imageForAI = await prepareImageForAI(slide.image);
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 60000);
-      const response = await fetch('/api/explain', {
+      const image = await prepareImageForAI(slide.image);
+      if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      const response = await fetch(`/api/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Gemini analyzes the slide visually; extracted text is supplemental context.
-        body: JSON.stringify({ text: slide.text, image: imageForAI }),
+        body: JSON.stringify({ text: slide.text, image }),
         signal: controller.signal,
       });
-      window.clearTimeout(timeoutId);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'تعذر توليد الشرح.');
-      setExplanation(result.explanation);
-    } catch (requestError) {
-      setError(requestError.name === 'AbortError'
-        ? 'تأخر رد Gemini أكثر من دقيقة. تحقق من نافذة السيرفر.'
-        : requestError.message || 'تعذر الاتصال بخدمة الشرح.');
-    } finally {
-      setExplainingSlide(null);
-    }
-  }
-
-  async function buildQuestions(slide) {
-    if (explainingSlide !== null) return;
-    setSelectedSlide(null);
-    setExplainingSlide(slide.number);
-    setExplanation('');
-    setQuestions(null);
-    setError('');
-    try {
-      const imageForAI = await prepareImageForAI(slide.image);
-      const response = await fetch('/api/questions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: slide.text, image: imageForAI }),
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || `تعذر إكمال الطلب (${response.status}).`);
+      const data = mode === 'explain' ? result?.explanation : result?.questions;
+      if (mode === 'explain' ? !data?.sections?.length : !Array.isArray(data) || !data.length) {
+        throw new Error('لم يتم استلام نتيجة صالحة. حاول مرة ثانية.');
+      }
+      if (activeRequest.current !== controller) return;
+      setStudy({ slide: slide.number, mode, status: 'success', data });
+    } catch (error) {
+      if (activeRequest.current !== controller) return;
+      setStudy({
+        slide: slide.number, mode, status: 'error',
+        error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : error.message || 'تعذر الاتصال بالخادم.',
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to build questions.');
-      setQuestions(result.questions);
-    } catch (requestError) {
-      setError(requestError.message || 'Unable to build questions.');
     } finally {
-      setExplainingSlide(null);
+      window.clearTimeout(timeoutId);
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
-  function openSlideOptions(slide) {
-    if (explainingSlide === null) setSelectedSlide(slide);
+  function openSlideOptions(slide, event) {
+    if (!isLoading && !activeRequest.current) {
+      returnFocus.current = event.currentTarget;
+      setCurrentIndex(slide.number - 1);
+      setSelectedSlide(slide);
+    }
   }
 
   if (slides.length > 0) {
@@ -234,20 +298,25 @@ function App() {
           <span className="fahhem-wordmark" aria-label="Fahhem">
             <span>F</span><span>A</span><span className="accent">H</span><span className="accent">H</span><span>E</span><span>M</span>
           </span>
+          <label className="reader-upload upload-button">
+            {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
+            <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || modalOpen} />
+          </label>
         </header>
+        {uploadError && <p className="reader-error error-message" role="alert">{uploadError}</p>}
 
         {selectedSlide && (
           <div className="slide-options-backdrop" role="presentation" onClick={() => setSelectedSlide(null)}>
             <section className="slide-options" dir="ltr" role="dialog" aria-modal="true" aria-labelledby="slide-options-title" onClick={(event) => event.stopPropagation()}>
-              <button className="close-options" type="button" aria-label="Close" onClick={() => setSelectedSlide(null)}>×</button>
+              <button ref={optionsClose} className="close-options" type="button" aria-label="Close" onClick={() => setSelectedSlide(null)}>×</button>
               <p className="options-brand">FA<span>HH</span>EM</p>
               <h2 id="slide-options-title">What would you like to do with this slide?</h2>
               <div className="slide-option-list">
-                <button type="button" className="slide-option explain-option" onClick={() => { setSelectedSlide(null); explainSlide(selectedSlide); }}>
+                <button type="button" className="slide-option explain-option" onClick={() => requestStudy(selectedSlide, 'explain')}>
                   <strong>Explain Slide</strong>
                   <small>Get a clear and simple explanation of the slide</small>
                 </button>
-                <button type="button" className="slide-option questions-option" onClick={() => buildQuestions(selectedSlide)}>
+                <button type="button" className="slide-option questions-option" onClick={() => requestStudy(selectedSlide, 'questions')}>
                   <strong>Build Questions</strong>
                   <small>Turn the slide content into review questions</small>
                 </button>
@@ -257,21 +326,20 @@ function App() {
         )}
 
         <section className="reader-card" aria-label="Slide viewer">
-          {(explanation || questions || error || explainingSlide !== null) && (
+          {study && (
             <div className="explanation-backdrop">
-              <section className="explanation-modal" aria-live="polite">
+              <section className="explanation-modal" role="dialog" aria-modal="true" aria-labelledby="study-label">
                 <header className="explanation-header">
                   <div>
                     <p className="explanation-brand">FA<span>HH</span>EM</p>
-                    <p className="explanation-label">EXPLANATION</p>
+                    <p id="study-label" className="explanation-label">{study.mode === 'explain' ? 'EXPLANATION' : 'PRACTICE QUESTIONS'} · SLIDE {study.slide}</p>
                   </div>
-                  <button className="close-explanation" type="button" aria-label="Close explanation" onClick={() => { setExplanation(''); setQuestions(null); setError(''); setExplainingSlide(null); }}>×</button>
+                  <button ref={modalClose} className="close-explanation" type="button" aria-label="Close" onClick={closeStudy}>×</button>
                 </header>
-                <div className="explanation-content" dir="rtl">
-                  {!explanation && !questions && !error && <p>جاري تحليل صورة السلايد بواسطة Gemini...</p>}
-                  {explanation && <ExplanationBody explanation={explanation} />}
-                  {questions && <QuestionsBody questions={questions} />}
-                  {error && <p className="error-message">{error}</p>}
+                <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
+                  {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
+                  {study.status === 'success' && (study.mode === 'explain' ? <ExplanationBody explanation={study.data} /> : <QuestionsBody questions={study.data} />)}
+                  {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
                 </div>
               </section>
             </div>
@@ -279,36 +347,27 @@ function App() {
           <div className="slide-viewport document-viewer">
             <div className="document-pages">
               {slides.map((slide, index) => (
-                <button
+                <article
                   key={slide.number}
-                  type="button"
                   className={`document-page ${index === currentIndex ? 'selected' : ''}`}
                   onClick={() => setCurrentIndex(index)}
-                  aria-label={`حدد السلايد ${slide.number}`}
+                  aria-label={`Slide ${slide.number}`}
                 >
                   <img className="slide-image" src={slide.image} alt={`Slide ${slide.number}`} />
                   <span className="page-label">{slide.number}</span>
-                  <span
+                  <button
+                    type="button"
                     className="explain-slide-button"
-                    role="button"
-                    tabIndex="0"
-                    aria-disabled={explainingSlide !== null}
+                    aria-label={`فهمني - Slide ${slide.number}`}
+                    disabled={isLoading || Boolean(study)}
                     onClick={(event) => {
                       event.stopPropagation();
-                      openSlideOptions(slide);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        openSlideOptions(slide);
-                      }
+                      openSlideOptions(slide, event);
                     }}
                   >
-                    <img className="explain-badge-image" src="/fahhamni-badge.png" alt="فهمني" />
-                    <span>{explainingSlide === slide.number ? 'جاري الشرح...' : ''}</span>
-                  </span>
-                </button>
+                    <img className="explain-badge-image" src="/fahhamni-badge.png" alt="" />
+                  </button>
+                </article>
               ))}
             </div>
           </div>
@@ -320,16 +379,15 @@ function App() {
   return (
     <main className="page">
       <section className="hero" aria-labelledby="app-title">
-        <p className="eyebrow">University study platform</p>
-        <h1 id="app-title">Fahhem</h1>
+        <h1 id="app-title" className="hero-wordmark">FA<span>HH</span>EM</h1>
         <p className="intro">
           افهم سلايداتك بطريقة أوضح، خطوة خطوة.
         </p>
         <label className="primary-button upload-button">
-          {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'ارفع أول سلايد'}
+          {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'ارفع محاضرة أو سلايد'}
           <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading} />
         </label>
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
       </section>
     </main>
   );

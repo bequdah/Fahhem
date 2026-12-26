@@ -1,0 +1,28 @@
+import express from 'express';
+import { generateStudy, StudyError } from '../services/aiService.js';
+
+const router = express.Router();
+
+function route(mode, responseField) {
+  return async (request, response) => {
+    const controller = new AbortController();
+    const cancel = () => { if (!response.writableEnded) controller.abort(); };
+    response.on('close', cancel);
+    try {
+      const data = await generateStudy(mode, request.body || {}, controller.signal);
+      if (!controller.signal.aborted) response.json({ [responseField]: data });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof StudyError) return response.status(error.status).json({ error: error.message });
+      console.error('Unexpected study error:', error.name);
+      response.status(500).json({ error: 'حدث خطأ غير متوقع. حاول مرة ثانية.' });
+    } finally {
+      response.off('close', cancel);
+    }
+  };
+}
+
+router.post('/explain', route('explain', 'explanation'));
+router.post('/questions', route('questions', 'questions'));
+
+export default router;
