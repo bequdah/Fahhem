@@ -250,3 +250,171 @@ test('closing every waiter cancels upstream and does not save an incomplete resu
   assert.equal((await studySlide('explain', { image })).cache, 'MISS');
   assert.equal(calls, 2);
 });
+
+const contextFixture = [-2, -1, 1, 2].map(offset => ({
+  offset, image: offset === 1 ? otherImage : image, text: `Neighbor ${offset}`,
+}));
+const contextAnswer = (contextOffsets = []) => ({
+  needsMoreContext: false,
+  explanation: {
+    ...explanation,
+    sections: explanation.sections.map(section => ({
+      ...section, bullets: section.bullets.map(bullet => ({ ...bullet, contextOffsets })),
+    })),
+  },
+});
+function inspectContextRequest(options) {
+  const body = JSON.parse(options.body);
+  const parts = body.contents[0].parts;
+  const offsets = parts.flatMap(part => {
+    const match = /^CONTEXT slide \(offset (-?\d+)\)/.exec(part.text || '');
+    return match ? [Number(match[1])] : [];
+  });
+  assert.match(parts[0].text, /^TARGET slide \(offset 0\)/);
+  assert.equal(parts[1].inline_data.data, image.split(',')[1]);
+  assert.equal(parts.filter(part => part.inline_data).length, 1 + offsets.length);
+  assert.match(body.systemInstruction.parts[0].text, /Explain ONLY the TARGET slide/);
+  assert.match(body.systemInstruction.parts[0].text, /only academic sources/);
+  assert.match(body.systemInstruction.parts[0].text, /Never cite an offset that was not supplied/);
+  assert.deepEqual(body.generationConfig.responseSchema.required, ['needsMoreContext']);
+  return { offsets, parts };
+}
+
+test('adaptive context sends only inner neighbors when sufficient and caches final explanation', async t => {
+  await tempCache(t);
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    const { offsets, parts } = inspectContextRequest(options);
+    assert.deepEqual(offsets, [-1, 1]);
+    assert.match(parts.at(-1).text, /First pass/);
+    assert.ok(!parts.some(part => part.text?.includes('Neighbor -2')));
+    return mockResult(contextAnswer([-1]));
+  });
+  const input = { image, context: contextFixture };
+  const first = await studySlide('explain', input);
+  assert.equal(first.cache, 'MISS');
+  assert.deepEqual(first.data, contextAnswer([-1]).explanation);
+  assert.deepEqual(await studySlide('explain', { ...input, context: [...input.context].reverse() }),
+    { data: first.data, cache: 'HIT' });
+  assert.equal(calls, 1);
+});
+
+test('adaptive expansion sends both outer neighbors only on request, and caches expanded answer', async t => {
+  await tempCache(t);
+  const windows = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const { offsets, parts } = inspectContextRequest(options);
+    windows.push(offsets);
+    if (windows.length === 1) {
+      assert.match(parts.at(-1).text, /First pass/);
+      return mockResult({ needsMoreContext: true });
+    }
+    assert.match(parts.at(-1).text, /Final pass/);
+    return mockResult(contextAnswer([-2, 2]));
+  });
+  const input = { image, context: contextFixture };
+  const result = await studySlide('explain', input);
+  assert.deepEqual(windows, [[-1, 1], [-2, -1, 1, 2]]);
+  assert.deepEqual(result, { data: contextAnswer([-2, 2]).explanation, cache: 'MISS' });
+  assert.equal((await studySlide('explain', input)).cache, 'HIT');
+  assert.equal(windows.length, 2);
+});
+
+test('first and last slides expand only on existing sides; short lectures are final immediately', async t => {
+  await tempCache(t);
+  let expected = [1, 2];
+  let windows = [];
+  const mock = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const { offsets, parts } = inspectContextRequest(options);
+    windows.push(offsets);
+    if (windows.length === 1 && expected.length > 1) return mockResult({ needsMoreContext: true });
+    assert.match(parts.at(-1).text, /Final pass/);
+    return mockResult(contextAnswer([expected.at(-1)]));
+  });
+  for (const offsets of [[1, 2], [-1, -2], [1]]) {
+    expected = offsets;
+    windows = [];
+    const context = contextFixture.filter(item => offsets.includes(item.offset));
+    const result = await studySlide('explain', { image, context });
+    assert.equal(result.cache, 'MISS');
+    assert.deepEqual(windows, offsets.length === 2 ? [[offsets[0]], [...offsets].sort((a, b) => a - b)] : [offsets]);
+  }
+  assert.equal(mock.mock.callCount(), 5);
+});
+
+test('context cache is isolated by ordered neighbor images and offsets, but quizzes and single images stay independent', async t => {
+  await tempCache(t);
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    const properties = JSON.parse(options.body).generationConfig.responseSchema.properties;
+    return mockResult(properties.questions ? questions : properties.needsMoreContext ? contextAnswer() : explanation);
+  });
+  const context = [{ offset: -1, image }];
+  assert.equal((await studySlide('explain', { image, context })).cache, 'MISS');
+  assert.equal((await studySlide('explain', { image, context: [{ ...context[0], text: 'OCR variation' }] })).cache, 'HIT');
+  assert.equal((await studySlide('explain', { image, context: [{ offset: -1, image: otherImage }] })).cache, 'MISS');
+  assert.equal((await studySlide('explain', { image, context: [{ offset: 1, image }] })).cache, 'MISS');
+  assert.equal((await studySlide('explain', { image })).cache, 'MISS');
+  assert.equal((await studySlide('explain', { image, context: [] })).cache, 'HIT');
+  assert.equal((await studySlide('questions', { image })).cache, 'MISS');
+  assert.equal((await studySlide('questions', { image, context: contextFixture })).cache, 'HIT');
+  assert.equal(calls, 5);
+});
+
+test('invalid or nonadjacent context never reaches Gemini', async t => {
+  await tempCache(t);
+  const mock = t.mock.method(globalThis, 'fetch', async () => mockResult(contextAnswer()));
+  for (const context of [null, {}, [null], [{ offset: 0, image }], [{ offset: 3, image }], [{ offset: 2, image }], [{ offset: -2, image }], [{ offset: -1, image }, { offset: -1, image }], [{ offset: 1, image: 'bad' }], [...contextFixture, contextFixture[0]]]) {
+    await assert.rejects(studySlide('explain', { image, context }), { status: 400 });
+  }
+  assert.equal(mock.mock.callCount(), 0);
+});
+
+test('unsupported citations, malformed decisions and repeated expansion are rejected and never cached', async t => {
+  const directory = await tempCache(t);
+  const mock = t.mock.method(globalThis, 'fetch', async () => mockResult(contextAnswer([2])));
+  await assert.rejects(studySlide('explain', { image, context: contextFixture }), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult(contextAnswer([0])));
+  await assert.rejects(studySlide('explain', { image, context: contextFixture }), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult(contextAnswer([-1, -1])));
+  await assert.rejects(studySlide('explain', { image, context: contextFixture }), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult({ needsMoreContext: 'true' }));
+  await assert.rejects(studySlide('explain', { image, context: contextFixture }), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult({ needsMoreContext: true }));
+  const before = mock.mock.callCount();
+  await assert.rejects(studySlide('explain', { image, context: contextFixture }), { status: 502 });
+  assert.equal(mock.mock.callCount() - before, 2);
+  await assert.rejects(studySlide('explain', { image, context: [{ offset: 1, image }] }), { status: 502 });
+  assert.equal((await readdir(directory)).length, 0);
+});
+
+test('failed expanded generation and cancellation do not cache incomplete answers', async t => {
+  const directory = await tempCache(t);
+  let calls = 0;
+  let expandedStarted;
+  const expanded = new Promise(resolve => { expandedStarted = resolve; });
+  const mock = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    if (calls === 1) return mockResult({ needsMoreContext: true });
+    if (calls === 2) return { ok: false, status: 503 };
+    if (calls === 3) return mockResult({ needsMoreContext: true });
+    expandedStarted();
+    await delay(1000, null, { signal: options.signal });
+    return mockResult(contextAnswer([2]));
+  });
+  const input = { image, context: contextFixture };
+  await assert.rejects(studySlide('explain', input), { status: 502 });
+  const controller = new AbortController();
+  const result = studySlide('explain', input, controller.signal);
+  const cancelled = assert.rejects(result, { name: 'AbortError' });
+  await expanded;
+  controller.abort();
+  await cancelled;
+  await delay(20);
+  assert.equal((await readdir(directory)).length, 0);
+  assert.equal(calls, 4);
+  mock.mock.mockImplementation(async () => mockResult(contextAnswer()));
+  assert.equal((await studySlide('explain', input)).cache, 'MISS');
+});
