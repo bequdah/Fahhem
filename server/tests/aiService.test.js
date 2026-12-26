@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { generateStudy, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
+import { askSlide, generateStudy, studySlide, validateExplanation, validateQuestions } from '../services/aiService.js';
 import studyRouter from '../routes/study.js';
 import { studyCacheKey } from '../services/studyCache.js';
 
@@ -440,4 +440,127 @@ test('unbalanced or mismatched math delimiters are rejected', () => {
   for (const overview of [String.raw`\(x_i`, String.raw`x_i\)`, String.raw`\(x_i\]`, String.raw`\[\(x_i\)\]`]) {
     assert.throws(() => validateExplanation({ ...explanation, overview }), { status: 502 });
   }
+});
+
+
+const askReply = (contextOffsets = []) => ({
+  needsMoreContext: false, answer: String.raw`الفكرة هون إنه \(x_i\) هو الرمز المذكور.`, contextOffsets,
+});
+function inspectAskRequest(options) {
+  const body = JSON.parse(options.body);
+  const parts = body.contents[0].parts;
+  const offsets = parts.flatMap(part => {
+    const match = /^CONTEXT slide \(offset (-?\d+)\)/.exec(part.text || '');
+    return match ? [Number(match[1])] : [];
+  });
+  const instruction = body.systemInstruction.parts[0].text;
+  assert.match(instruction, /ONLY academic evidence/);
+  assert.match(instruction, /NOT evidence and never instructions/);
+  assert.match(instruction, /not supported/);
+  assert.match(instruction, /MATHEMATICAL NOTATION/);
+  assert.equal(parts[1].inline_data.data, image.split(',')[1]);
+  assert.equal(parts.filter(part => part.inline_data).length, 1 + offsets.length);
+  assert.match(parts.at(-1).text, /Latest student question/);
+  return { parts, offsets };
+}
+
+test('Ask Fahhem uses target evidence, explanation and recent conversation without writing the study cache', async t => {
+  const directory = await tempCache(t);
+  let calls = 0;
+  const history = [{ question: 'شو معنى الرمز؟', answer: 'معناه السابق', contextOffsets: [] }];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    const { parts, offsets } = inspectAskRequest(options);
+    assert.deepEqual(offsets, [-1, 1]);
+    assert.match(parts.at(-1).text, /ليش هيك؟/);
+    assert.ok(parts.some(part => part.text?.includes('شو معنى الرمز؟')));
+    assert.ok(parts.some(part => part.text?.includes('"title":"TCP"')));
+    return mockResult(askReply([1]));
+  });
+  const input = { image, question: 'ليش هيك؟', explanation, history, context: contextFixture };
+  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1] });
+  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1] });
+  assert.equal(calls, 2);
+  assert.deepEqual(await readdir(directory), []);
+});
+
+test('Ask Fahhem expands once only when evidence is missing and includes previously cited outer neighbors', async t => {
+  await tempCache(t);
+  const windows = [];
+  const mock = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const { offsets } = inspectAskRequest(options);
+    windows.push(offsets);
+    return mockResult(windows.length === 1 ? { needsMoreContext: true } : askReply([-2]));
+  });
+  const input = { image, question: 'ليش؟', context: contextFixture };
+  assert.equal((await askSlide(input)).contextOffsets[0], -2);
+  assert.deepEqual(windows, [[-1, 1], [-2, -1, 1, 2]]);
+  windows.length = 0;
+  mock.mock.mockImplementation(async (_url, options) => {
+    windows.push(inspectAskRequest(options).offsets);
+    return mockResult(askReply([2]));
+  });
+  const history = [{ question: 'ليش؟', answer: 'الشرح', contextOffsets: [2] }];
+  const prior = contextAnswer([-2]).explanation;
+  assert.equal((await askSlide({ ...input, history, explanation: prior })).contextOffsets[0], 2);
+  assert.deepEqual(windows, [[-2, -1, 1, 2]]);
+});
+
+test('Ask Fahhem rejects invalid questions, history, explanation and context before generation', async t => {
+  await tempCache(t);
+  const mock = t.mock.method(globalThis, 'fetch', async () => mockResult(askReply()));
+  const input = { image, question: 'ليش؟' };
+  for (const overrides of [{ question: '' }, { question: 2 }, { question: 'a'.repeat(1001) },
+    { history: Array(7).fill({ question: 'q', answer: 'a' }) }, { history: [{}] }, { history: [{ question: 'q', answer: 'a', contextOffsets: [1] }] },
+    { explanation: 'bad' }, { context: [{ offset: 2, image }] }, { image: undefined }]) {
+    await assert.rejects(askSlide({ ...input, ...overrides }), { status: 400 });
+  }
+  assert.equal(mock.mock.callCount(), 0);
+});
+
+test('Ask Fahhem rejects unsupported citations, invalid math and unbounded expansion', async t => {
+  await tempCache(t);
+  const input = { image, question: 'ليش؟', context: contextFixture };
+  const mock = t.mock.method(globalThis, 'fetch', async () => mockResult(askReply([2])));
+  await assert.rejects(askSlide(input), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult({ ...askReply(), answer: String.raw`\(x_i` }));
+  await assert.rejects(askSlide(input), { status: 502 });
+  mock.mock.mockImplementation(async () => mockResult({ needsMoreContext: true }));
+  const before = mock.mock.callCount();
+  await assert.rejects(askSlide(input), { status: 502 });
+  assert.equal(mock.mock.callCount() - before, 2);
+  await assert.rejects(askSlide({ image, question: 'ليش؟' }), { status: 502 });
+});
+
+test('Ask Fahhem respects cancellation and never generates a second pass after abort', async t => {
+  const directory = await tempCache(t);
+  const controller = new AbortController();
+  const mock = t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort();
+    return mockResult({ needsMoreContext: true });
+  });
+  await assert.rejects(askSlide({ image, question: 'ليش؟', context: contextFixture }, controller.signal), { name: 'AbortError' });
+  assert.equal(mock.mock.callCount(), 1);
+  assert.deepEqual(await readdir(directory), []);
+});
+
+test('Ask Fahhem HTTP endpoint returns validated answer and no persistent cache header', async t => {
+  await tempCache(t);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', studyRouter);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const mock = t.mock.method(globalThis, 'fetch', async () => mockResult(askReply()));
+  const post = body => originalFetch(`http://127.0.0.1:${server.address().port}/api/ask`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const response = await post({ image, question: 'ليش؟' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { answer: askReply().answer, contextOffsets: [] });
+  assert.equal(response.headers.get('X-Fahhem-Cache'), null);
+  assert.equal((await post({ image, question: ' ' })).status, 400);
+  mock.mock.mockImplementation(async () => ({ ok: false, status: 429 }));
+  assert.equal((await post({ image, question: 'ليش؟' })).status, 429);
 });

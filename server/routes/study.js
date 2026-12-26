@@ -1,5 +1,5 @@
 import express from 'express';
-import { studySlide, StudyError } from '../services/aiService.js';
+import { askSlide, studySlide, StudyError } from '../services/aiService.js';
 
 const router = express.Router();
 
@@ -9,10 +9,15 @@ function route(mode, responseField) {
     const cancel = () => { if (!response.writableEnded) controller.abort(); };
     response.on('close', cancel);
     try {
-      const { data, cache } = await studySlide(mode, request.body || {}, controller.signal);
-      if (!controller.signal.aborted) {
-        response.set('X-Fahhem-Cache', cache);
-        response.json({ [responseField]: data });
+      if (mode === 'ask') {
+        const answer = await askSlide(request.body || {}, controller.signal);
+        if (!controller.signal.aborted) response.json(answer);
+      } else {
+        const { data, cache } = await studySlide(mode, request.body || {}, controller.signal);
+        if (!controller.signal.aborted) {
+          response.set('X-Fahhem-Cache', cache);
+          response.json({ [responseField]: data });
+        }
       }
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -27,5 +32,6 @@ function route(mode, responseField) {
 
 router.post('/explain', route('explain', 'explanation'));
 router.post('/questions', route('questions', 'questions'));
+router.post('/ask', route('ask'));
 
 export default router;

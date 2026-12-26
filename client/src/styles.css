@@ -318,3 +318,92 @@ button:focus-visible { outline: 2px solid #bd93ff; outline-offset: 3px; }
 /* A standalone display equation is its own visual anchor; avoid a bullet on
    an otherwise empty line above the equation. */
 .explanation-section li > strong:has(> .math-display)::before { display: none; }
+
+/* The follow-up composer stays visible while the explanation and thread scroll. */
+.ask-composer {
+  flex-shrink: 0;
+  display: grid;
+  gap: 8px;
+  padding: 0 26px 22px;
+  direction: ltr;
+}
+.ask-label {
+  color: #aab8d1;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.ask-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  background: #131b2e;
+  border: 1px solid #ffffff20;
+  border-radius: 13px;
+  padding: 8px;
+}
+.ask-input-row:focus-within { border-color: #8aa6d5; }
+.ask-input-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 92px;
+  padding: 10px 8px;
+  resize: none;
+  field-sizing: content;
+  background: transparent;
+  color: #f1f3fb;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: .95rem;
+  line-height: 1.4;
+}
+.ask-input-row textarea:placeholder-shown { direction: rtl; text-align: right; }
+.ask-input-row textarea::placeholder { color: #8493af; }
+.ask-send {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 1px solid #ffffff16;
+  border-radius: 8px;
+  background: #405c86;
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ask-send:hover:not(:disabled) { background: #4c6b97; }
+.ask-send:disabled { cursor: default; opacity: .48; }
+.ask-thread { margin-top: 28px; padding-top: 24px; border-top: 1px solid #ffffff16; }
+.ask-turn + .ask-turn { margin-top: 24px; }
+.ask-question {
+  width: fit-content;
+  max-width: 86%;
+  margin: 0 0 14px auto;
+  padding: 11px 15px;
+  border: 1px solid #ffffff12;
+  border-radius: 12px 12px 3px 12px;
+  background: #233149;
+  color: #edf1ff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-answer { padding: 0 2px; }
+.explanation-content .ask-answer-name {
+  margin: 0 0 4px;
+  color: #f1f3fb;
+  font-size: .79rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  text-align: left;
+}
+.ask-answer-name span { color: #e72f91; }
+.ask-answer-text { font-weight: 600; }
+.ask-answer-text .math-fragment { color: #91b8e8; }
+@media (max-width: 640px) {
+  .ask-composer { padding: 0 12px 12px; gap: 5px; }
+  .ask-input-row { gap: 6px; padding: 6px; }
+  .ask-input-row textarea { font-size: 16px; }
+  .ask-send { padding: 8px 12px; }
+}

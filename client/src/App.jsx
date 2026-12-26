@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import StudyText from './components/StudyText';
+import AskFahhem from './components/AskFahhem';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -192,7 +193,7 @@ function App() {
       }
       if (event.key === 'Tab') {
         const dialog = document.querySelector('[aria-modal="true"]');
-        const controls = [...(dialog?.querySelectorAll('button:not(:disabled), [tabindex="0"]') || [])];
+        const controls = [...(dialog?.querySelectorAll('button:not(:disabled), textarea:not(:disabled), input:not(:disabled), [tabindex="0"]') || [])];
         if (!controls.length) return;
         const first = controls[0];
         const last = controls[controls.length - 1];
@@ -388,10 +389,11 @@ function App() {
         }
       }
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      const source = { text: slide.text, image, ...(context.length ? { context } : {}) };
       const response = await fetch(`/api/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: slide.text, image, ...(context.length ? { context } : {}) }),
+        body: JSON.stringify(source),
         signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
@@ -401,7 +403,7 @@ function App() {
         throw new Error('لم يتم استلام نتيجة صالحة. حاول مرة ثانية.');
       }
       if (activeRequest.current !== controller) return;
-      setStudy({ slide: slide.number, mode, status: 'success', data });
+      setStudy({ slide: slide.number, mode, status: 'success', data, ...(mode === 'explain' ? { source } : {}) });
     } catch (error) {
       if (activeRequest.current !== controller) return;
       setStudy({
@@ -471,11 +473,17 @@ function App() {
                   </div>
                   <button ref={modalClose} className="close-explanation" type="button" aria-label="Close" onClick={closeStudy}>×</button>
                 </header>
-                <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
-                  {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
-                  {study.status === 'success' && (study.mode === 'explain' ? <ExplanationBody explanation={study.data} slideNumber={study.slide} /> : <QuestionsBody questions={study.data} />)}
-                  {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
-                </div>
+                {study.status === 'success' && study.mode === 'explain' ? (
+                  <AskFahhem source={study.source} explanation={study.data} slideNumber={study.slide} key={study.slide}>
+                    <ExplanationBody explanation={study.data} slideNumber={study.slide} />
+                  </AskFahhem>
+                ) : (
+                  <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
+                    {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
+                    {study.status === 'success' && <QuestionsBody questions={study.data} />}
+                    {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
+                  </div>
+                )}
               </section>
             </div>
           )}
