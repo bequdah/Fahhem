@@ -45,6 +45,12 @@ test('both modes send image, text, schema and the configured model without key i
     const request = JSON.parse(options.body);
     assert.equal(request.contents[0].parts[0].inline_data.mime_type, 'image/png');
     assert.ok(request.contents[0].parts[1].text.includes('TCP'));
+    const instruction = request.systemInstruction.parts[0].text;
+    assert.match(instruction, /Jordanian university student/);
+    assert.match(instruction, /هسا، شو، ليش/);
+    assert.match(instruction, /STYLE EXAMPLES/);
+    assert.match(instruction, /all question and option text stays English/);
+    assert.match(instruction, /never copy unrelated examples/);
     assert.equal(request.generationConfig.responseMimeType, 'application/json');
     assert.equal(request.generationConfig.responseSchema.type, 'OBJECT');
     return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(mode === 'explain' ? explanation : questions) }] } }] }) };
