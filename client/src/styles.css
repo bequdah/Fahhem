@@ -10,35 +10,93 @@
 
 body { margin: 0; min-width: 320px; }
 
-.page {
+.home-page {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
   background: #0b1020;
 }
-
-.hero {
-  width: min(680px, 100%);
-  padding: 56px 32px;
-  text-align: center;
-  border: 1px solid #ffffff1a;
-  border-radius: 24px;
-  background: #111936cc;
-  box-shadow: 0 24px 80px #00000040;
+.home-header {
+  width: min(100%, 1440px);
+  margin: 0 auto;
+  padding: 29px clamp(24px, 5vw, 68px);
 }
-
-h1 { margin: 12px 0; font-size: clamp(3.5rem, 12vw, 7rem); line-height: 0.9; }
-.intro { color: #c2cbe2; font-size: 1.2rem; }
-
-.primary-button {
-  margin-top: 24px;
-  padding: 14px 20px;
-  border: 0;
-  border-radius: 12px;
-  color: #d5def7;
-  background: #596ee0;
+.home-header .fahhem-wordmark { font-size: 1.45rem; }
+.home-main {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 42px 24px 102px;
+  text-align: center;
+}
+.home-title {
+  margin: 0 0 42px;
+  color: #f5f6fa;
+  font-size: clamp(2.7rem, 6.4vw, 4.75rem);
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  line-height: 1.12;
+}
+.home-title span { display: block; }
+.home-title .home-title-accent { color: #91b8e8; }
+.lecture-dropzone {
+  width: min(100%, 470px);
+  padding: 34px 28px 30px;
+  background: #111827;
+  border: 1px solid #394254;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.lecture-dropzone.is-dragging {
+  background: #172338;
+  border-color: #91b8e8;
+}
+.home-upload-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 38px;
+  border: 1.5px solid #aab4c9;
+  border-radius: 5px;
+  color: #aab4c9;
+  margin-bottom: 19px;
+}
+.home-upload-icon > span { font-size: 1.45rem; font-weight: 400; line-height: 1; }
+.lecture-dropzone h2 { margin: 0; font-size: 1.125rem; line-height: 1.4; color: #f1f3fb; font-weight: 650; letter-spacing: -0.015em; }
+.dropzone-instruction { margin: 8px 0 21px; color: #aab4c9; font-size: .9rem; line-height: 1.5; }
+.home-choose-file {
+  min-height: 44px;
+  padding: 11px 24px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: #f1f3fb;
+  color: #0b1020;
   font: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.home-choose-file:hover:not(:disabled) { background-color: #dce7f7; }
+.home-choose-file:disabled { cursor: wait; opacity: .6; }
+.dropzone-formats { margin: 18px 0 0; color: #919db5; font-size: .78rem; line-height: 1.5; }
+.home-upload-error { max-width: 100%; overflow-wrap: anywhere; font-size: .9rem; line-height: 1.6; }
+@media (max-width: 640px) {
+  .home-header { padding: 23px 24px; }
+  .home-header .fahhem-wordmark { font-size: 1.25rem; }
+  .home-main { justify-content: center; padding: 24px 20px 68px; }
+  .home-title { margin-bottom: 32px; font-size: clamp(2.35rem, 10vw, 3.6rem); }
+  .lecture-dropzone { padding: 30px 22px 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lecture-dropzone, .home-choose-file { transition: none; }
 }
 
 .upload-button:has(input:disabled) { cursor: not-allowed; opacity: 0.65; }
@@ -128,8 +186,7 @@ input[type="file"] { display: none; }
 }
 
 /* Keep the existing document viewer and make study actions predictable. */
-.hero-wordmark { color: #fff; letter-spacing: -0.055em; font-weight: 800; }
-.hero-wordmark span, .explanation-brand span, .options-brand span {
+.explanation-brand span, .options-brand span {
   color: transparent;
   background: linear-gradient(90deg, #a81779, #e72f91, #f56bb5);
   background-clip: text;
