@@ -5,6 +5,7 @@ import StudyText from './components/StudyText';
 import AskFahhem from './components/AskFahhem';
 import ExamMode from './components/ExamMode';
 import LectureLibrary from './components/LectureLibrary';
+import AccountMenu from './components/AccountMenu';
 import { downloadLecture, saveLecture } from './services/lectures';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -160,6 +161,7 @@ function QuestionsBody({ questions }) {
 
 function App({ account = null, onSignOut } = {}) {
   const [slides, setSlides] = useState([]);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [currentFile, setCurrentFile] = useState(null);
   const [savedLecture, setSavedLecture] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -482,6 +484,7 @@ function App({ account = null, onSignOut } = {}) {
     setSelectedSlide(null);
     setExamOpen(false);
     setSlides([]);
+    setLibraryOpen(true);
     setSavedLecture(null);
     setCurrentFile(null);
     setSaveError('');
@@ -606,7 +609,14 @@ function App({ account = null, onSignOut } = {}) {
     );
   }
 
-  if (account) return <LectureLibrary account={account} onSignOut={onSignOut} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
+  function navigateLibrary(open) {
+    if (uploadBusy.current || saveBusy.current) return;
+    setUploadError('');
+    setLibraryOpen(open);
+    window.scrollTo({ top: 0 });
+  }
+
+  if (account && libraryOpen) return <LectureLibrary account={account} onSignOut={onSignOut} onHome={() => navigateLibrary(false)} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
 
   return (
     <main className="home-page" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()}>
@@ -614,6 +624,7 @@ function App({ account = null, onSignOut } = {}) {
         <span className="fahhem-wordmark" aria-label="Fahhem">
           FA<span className="accent">HH</span>EM
         </span>
+        {account && <AccountMenu account={account} onSignOut={onSignOut} onNavigate={() => navigateLibrary(true)} disabled={isLoading || isSaving} />}
       </header>
       <section className="home-main" aria-labelledby="app-title">
         <h1 id="app-title" className="home-title">
