@@ -13,7 +13,7 @@ function route(mode, responseField) {
         const answer = await askSlide(request.body || {}, controller.signal);
         if (!controller.signal.aborted) response.json(answer);
       } else {
-        const { data, cache } = await (mode === 'exam' ? buildExam(request.body || {}, controller.signal) : studySlide(mode, request.body || {}, controller.signal));
+        const { data, cache } = await (mode === 'exam' ? buildExam(request.body || {}, controller.signal, request.accountId) : studySlide(mode, request.body || {}, controller.signal, request.accountId));
         if (!controller.signal.aborted) {
           response.set('X-Fahhem-Cache', cache);
           response.json({ [responseField]: data });

@@ -398,7 +398,7 @@ function validateExam(value, count, allowed) {
   });
 }
 
-export async function buildExam(input, signal) {
+export async function buildExam(input, signal, ownerId) {
   const { count, difficulty, range, slides } = input;
   const { start, end } = range || {};
   const valid = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 1 && end >= start &&
@@ -420,7 +420,7 @@ export async function buildExam(input, signal) {
       .update(parts[0].inline_data.mime_type).update(Buffer.from(parts[0].inline_data.data, 'base64')).digest('hex') })),
   })).digest('hex');
   return getOrCreateStudy({
-    key, mode: 'exam', signal, validate: data => validateExam(data, count, allowed),
+    key, ownerId, mode: 'exam', signal, validate: data => validateExam(data, count, allowed),
     generate: async upstream => {
       const questions = [];
       const batches = Math.ceil(count / 5);
@@ -441,7 +441,7 @@ export async function buildExam(input, signal) {
   });
 }
 
-export async function studySlide(mode, input, signal) {
+export async function studySlide(mode, input, signal, ownerId) {
   const parts = slideParts(input.text, input.image);
   const context = mode === 'explain' ? normalizeContext(input.context) : [];
   const contextual = context.length > 0;
@@ -452,7 +452,7 @@ export async function studySlide(mode, input, signal) {
   const validate = contextual ? data => validateContextExplanation(data, context.map(item => item.offset))
     : mode === 'explain' ? validateExplanation : data => validateQuestions({ questions: data });
   return getOrCreateStudy({
-    key, mode, validate, signal,
+    key, ownerId, mode, validate, signal,
     generate: upstreamSignal => contextual ? generateContextExplanation(parts, context, upstreamSignal)
       : generateStudy(mode, input, upstreamSignal),
   });

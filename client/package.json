@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
     "@vitejs/plugin-react": "latest",
     "katex": "0.19.2",
     "pdfjs-dist": "latest",

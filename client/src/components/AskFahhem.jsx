@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
 
@@ -46,7 +47,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
     }, source.context?.length ? 100000 : 65000);
 
     try {
-      const response = await fetch('/api/ask', {
+      const response = await apiFetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...source, question: cleaned, explanation, history }),

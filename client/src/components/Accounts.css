@@ -1,0 +1,66 @@
+/* Account and private library screens, consistent with the existing reader. */
+.account-page, .library-page { min-height: 100svh; color: #e8eefc; background: #0b1020; }
+.account-header, .library-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 1260px; margin: 0 auto; padding: 25px 32px; }
+.account-header .fahhem-wordmark, .library-header .fahhem-wordmark { font-size: 1.45rem; }
+.account-layout { max-width: 1050px; margin: 0 auto; padding: 70px 32px 90px; display: grid; align-items: center; grid-template-columns: 1fr minmax(0, 420px); gap: clamp(32px, 8vw, 100px); }
+.account-intro h1 { margin: 0; font-size: clamp(2.5rem, 5vw, 4.15rem); line-height: 1.12; letter-spacing: -.055em; color: #f5f6fa; }
+.account-intro h1 span { color: #91b8e8; }
+.account-intro p { max-width: 380px; line-height: 1.65; color: #9daac3; font-size: 1rem; margin: 22px 0 0; }
+.account-panel { background: #111a2e; border: 1px solid #2b3952; border-radius: 14px; padding: 30px; }
+.account-panel h2 { margin: 0; letter-spacing: -.025em; font-size: 1.5rem; }
+.account-muted { color: #a7b2ca; margin: 7px 0 22px; font-size: .9rem; line-height: 1.6; }
+.account-panel form { display: grid; gap: 16px; }
+.account-panel label { display: grid; gap: 7px; color: #dbe3f5; font-size: .85rem; font-weight: 600; }
+.account-panel input { width: 100%; border: 1px solid #3a4861; background: #0b1425; color: #f1f3ff; border-radius: 7px; padding: 12px; font: inherit; font-size: 16px; min-height: 44px; }
+.account-primary, .account-secondary, .account-danger { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; border: 1px solid #496587; border-radius: 7px; padding: 9px 16px; color: #fff; background: #365680; font: inherit; font-weight: 650; font-size: .87rem; cursor: pointer; }
+.account-primary:hover:not(:disabled) { background: #456b99; }
+.account-secondary { border-color: #3a4861; background: #172238; color: #dce7fb; }
+.account-secondary:hover:not(:disabled) { background: #25344f; }
+.account-danger { border-color: #8d505d; background: #4c2734; color: #ffc2c8; }
+.account-link { background: none; border: 0; padding: 0; color: #9ec8f4; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.account-forgot { justify-self: end; margin-top: -5px; font-size: .8rem; }
+.account-switch { margin: 24px 0 0; color: #b4bfd4; font-size: .84rem; text-align: center; }
+.account-error { color: #ff9ca8; margin: 0; font-size: .85rem; overflow-wrap: anywhere; line-height: 1.5; }
+.account-notice { color: #a5e5c4; background: #123128; padding: 12px; border-radius: 7px; margin: 0; font-size: .85rem; line-height: 1.5; }
+.account-primary:disabled, .account-secondary:disabled, .account-link:disabled, .account-danger:disabled, .account-reader-back:disabled, .account-save-button:disabled { opacity: .6; cursor: not-allowed; }
+.account-state { min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 24px; color: #a7b2ca; text-align: center; }
+.library-header { border-bottom: 1px solid #253249; }
+.library-account { display: flex; min-width: 0; align-items: center; gap: 13px; }
+.library-account > span { color: #a7b2ca; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+.library-main { max-width: 1130px; margin: 0 auto; padding: 48px 32px; }
+.library-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 29px; }
+.library-heading h1 { margin: 0 0 6px; font-size: clamp(1.9rem, 4vw, 2.7rem); letter-spacing: -.045em; }
+.library-heading p { margin: 0; color: #a7b2ca; font-size: .9rem; }
+.library-upload { position: relative; white-space: nowrap; }
+.library-list { display: grid; gap: 10px; }
+.library-card { display: flex; align-items: center; gap: 17px; background: #111a2e; border: 1px solid #2a3850; padding: 17px; border-radius: 11px; }
+.library-file-mark { flex: 0 0 52px; height: 62px; display: grid; place-items: center; color: #a9c9ef; background: #1d2b42; border: 1px solid #3c506b; border-radius: 6px; font-size: .77rem; font-weight: 700; }
+.library-file-info { min-width: 0; flex: 1; }
+.library-file-info h3 { margin: 0 0 5px; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.library-file-info p { margin: 0; color: #a7b2ca; font-size: .8rem; }
+.library-file-info p.account-error { color: #ff9ca8; }
+.library-file-date { margin-top: 4px !important; font-size: .74rem !important; }
+.library-card-actions { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+.library-delete { font-size: .8rem; color: #a7b2ca; }
+.library-empty { border: 1px dashed #3a4861; border-radius: 13px; padding: 55px 20px; text-align: center; background: #111a2e; }
+.library-empty h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.library-empty p { color: #b4bfd4; margin: 0 0 14px; font-size: .9rem; }
+.library-empty span { color: #8798b2; font-size: .8rem; }
+.library-alert { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: #ff9ca8; margin: 0 0 16px; padding: 12px; border: 1px solid #70434c; background: #281e2c; border-radius: 7px; overflow-wrap: anywhere; }
+.account-reader-back, .account-save-button { font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+.account-save-button:not(:disabled) { border-color: #7196c6; background: #29486c; }
+.account-panel input:focus-visible, .account-page button:focus-visible, .library-page button:focus-visible, .account-reader-back:focus-visible, .account-save-button:focus-visible { outline: 2px solid #91b8e8; outline-offset: 3px; }
+@media (max-width: 700px) {
+  .account-header, .library-header { padding: 20px 16px; }
+  .account-layout { grid-template-columns: 1fr; max-width: 470px; padding: 26px 16px 45px; gap: 25px; }
+  .account-intro h1 { font-size: 2.3rem; }
+  .account-intro p { margin-top: 12px; font-size: .87rem; }
+  .account-panel { padding: 23px; }
+  .library-main { padding: 30px 16px; }
+  .library-account > span { max-width: 110px; }
+  .library-heading { align-items: flex-start; }
+  .library-card { padding: 13px; gap: 12px; flex-wrap: wrap; }
+  .library-card-actions { justify-content: flex-end; width: 100%; }
+  .reader-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .account-reader-back, .account-save-button { font-size: .72rem; padding: 7px; }
+}

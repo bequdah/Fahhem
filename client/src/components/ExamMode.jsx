@@ -1,3 +1,4 @@
+import { apiFetch } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
 import WaitingArcade from './WaitingArcade';
@@ -106,7 +107,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
         sources.push({ number, image, text: slide.text?.slice(0, 12000) || '' });
       }
       controller.signal.throwIfAborted();
-      const response = await fetch('/api/exam', {
+      const response = await apiFetch('/api/exam', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify({ count, difficulty, range: { start, end }, slides: sources }),
       });

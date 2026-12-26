@@ -2,11 +2,18 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import studyRouter from './routes/study.js';
+import { accountSettings, requireAccount } from './services/auth.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors());
+const accounts = accountSettings();
+const verifyAccount = requireAccount(accounts);
+app.use(cors(accounts.origins.length ? { origin: accounts.origins } : {}));
+app.use('/api', (request, response, next) => {
+  if (request.method === 'GET' && request.path === '/health') return next();
+  return verifyAccount(request, response, next);
+});
 app.use(express.json({ limit: '15mb' }));
 app.use('/api', studyRouter);
 
