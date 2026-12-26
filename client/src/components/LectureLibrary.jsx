@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { deleteLecture, listLectures } from '../services/lectures';
+import AccountMenu from './AccountMenu';
 function Brand() { return <span className="fahhem-wordmark" aria-label="Fahhem">FA<span className="accent">HH</span>EM</span>; }
 
 function FileCard({ lecture, busy, onOpen, onDelete }) {
@@ -18,7 +19,7 @@ function FileCard({ lecture, busy, onOpen, onDelete }) {
   </article>;
 }
 
-export default function LectureLibrary({ account, onSignOut, onUpload, onOpen, loading, progress, uploadError }) {
+export default function LectureLibrary({ account, onSignOut, onHome, onUpload, onOpen, loading, progress, uploadError }) {
   const [lectures, setLectures] = useState([]);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
@@ -42,16 +43,11 @@ export default function LectureLibrary({ account, onSignOut, onUpload, onOpen, l
     finally { setMutating(false); }
   }
 
-  async function signOut() {
-    setMutating(true);
-    setError('');
-    try { await onSignOut(); } catch (err) { setError(err.message); setMutating(false); }
-  }
-
   const busy = loading || mutating;
   return <main className="library-page">
-    <header className="library-header"><Brand /><div className="library-account"><span title={account.email}>{account.email}</span><button className="account-secondary" type="button" onClick={signOut} disabled={busy}>Sign out</button></div></header>
+    <header className="library-header"><Brand /><AccountMenu account={account} onSignOut={onSignOut} onNavigate={onHome} inLibrary disabled={busy} /></header>
     <section className="library-main">
+      <button type="button" className="library-home" onClick={onHome} disabled={busy}>← Back to Fahhem</button>
       <div className="library-heading"><div><h1>My Lectures</h1><p>Your personal lecture library.</p></div>
         <label className="library-upload account-primary upload-button">{loading ? `Reading… ${progress}%` : '+ Upload lecture'}<input type="file" accept="application/pdf,image/png,image/jpeg" disabled={busy} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onUpload(file); }} /></label>
       </div>

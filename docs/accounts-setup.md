@@ -57,7 +57,7 @@ cd "C:\Users\AL Qudah\Desktop\projects\Fahhem\server"
 npm start
 ```
 
-Visit http://localhost:5173. Create an account, confirm your email, sign in, upload a PDF, select Save lecture, and return to My Lectures. Reload, reopen, then test a second account; it must not see the first account's lecture. Delete a test lecture using the confirmation control. No Supabase variables means the legacy guest-mode local workflow remains available; partial configuration fails closed. Set both require flags before a hosted deployment.
+Visit http://localhost:5173. Create an account, confirm your email, and sign in to the original upload-first Fahhem homepage. Use the profile picture (or initial) in the header to open My Lectures or sign out. Upload a PDF, select Save lecture, and return to My Lectures from the reader. The library also has a Back to Fahhem control. Reload, reopen, then test a second account; it must not see the first account's lecture. Delete a test lecture using the confirmation control. No Supabase variables means the legacy guest-mode local workflow remains available; partial configuration fails closed. Set both require flags before a hosted deployment.
 
 ## 3. Enable Google sign-in
 

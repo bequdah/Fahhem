@@ -89,3 +89,7 @@
 ## 2026-12-26 — Google OAuth
 
 Google هو خيار الدخول الأساسي مع إبقاء البريد وكلمة المرور بديلًا. استخدام Supabase Auth OAuth عبر Authorization Code + PKCE، دون تخزين Google Client Secret في الكود أو ملفات البيئة أو إضافة مكتبات. تعود المصادقة إلى أصل واجهة Fahhem، وتُدار الجلسة من Supabase كما في الحسابات السابقة؛ لا تغيير في SQL أو عزل الملفات أو تحقق السيرفر. روابط البريد الجديدة وتدفق OAuth يجب إكمالها في المتصفح نفسه الذي بدأ الطلب بسبب PKCE. يلزم تفعيل Google provider وإعداد Google Cloud OAuth قبل الاستخدام الحقيقي؛ لا نشر للموقع في هذه المرحلة.
+
+## 2026-12-26 — Restore the original signed-in homepage
+
+Students land on the existing upload-first Fahhem homepage after authentication, not the lecture library. The original headline, colors, upload control, and reader are retained. A compact account popover shows the user's name, email, Google profile image (or initial), library navigation, and sign-out. The private library is opened on demand and has a return-to-home control. No changes to authentication, storage policies, AI endpoints, or saved lecture format.
