@@ -1,0 +1,57 @@
+/* Optional waiting activity: flat, compact cards, no external assets. */
+.exam-wait-status { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid #28364e; border-radius: 10px; background: #111c30; margin-bottom: 20px; }
+.exam-wait-status .loading-spinner { flex-shrink: 0; width: 20px; height: 20px; }
+.exam-wait-status strong { display: block; font-size: .94rem; }
+.exam-wait-status p { margin: 2px 0 0; font-size: .8rem; color: #a9b7ce; }
+.exam-wait-status.ready { border-color: #467d69; background: #142c2a; }
+.exam-wait-status.ready strong { color: #a3e6c6; }
+.exam-wait-status .exam-primary, .arcade-wait-exit { margin-left: auto; flex-shrink: 0; }
+.arcade-wait-exit { padding: 8px 10px; font-size: .78rem; }
+.exam-arcade-trigger { background: #1a2941; border: 1px solid #516b90; border-radius: 9px; color: #eaf1ff; padding: 13px 24px; cursor: pointer; font: inherit; font-weight: 700; }
+.exam-arcade-trigger:hover { background: #263b59; border-color: #91b8e8; }
+.waiting-arcade { display: grid; gap: 18px; }
+.arcade-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.arcade-heading .exam-secondary { flex-shrink: 0; font-size: .8rem; padding: 8px 12px; }
+.arcade-game-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.arcade-card { min-width: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #172137; color: #eef3ff; border: 1px solid #34435c; border-radius: 11px; text-align: left; font: inherit; cursor: pointer; }
+.arcade-card:hover { border-color: #91b8e8; background: #202e46; }
+.arcade-card canvas { display: block; width: 100%; aspect-ratio: 8 / 5; border-bottom: 1px solid #34435c; }
+.arcade-card-copy { padding: 13px; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.arcade-card-copy strong { color: #f2f5ff; font-size: .97rem; }
+.arcade-card-copy small { color: #b6c1d4; font-size: .77rem; line-height: 1.5; }
+.arcade-play-label { color: #a2c8f2; font-size: .8rem; font-weight: 700; margin-top: auto; padding-top: 12px; }
+.arcade-board { max-width: min(480px, max(260px, calc((90dvh - 355px) * 1.6))); width: 100%; margin: 0 auto; display: grid; gap: 10px; }
+.arcade-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.arcade-toolbar h3 { font-size: 1rem; margin-right: auto; }
+.arcade-toolbar-actions { display: flex; gap: 6px; }
+.arcade-small, .arcade-back { background: #172137; color: #b9d4f2; border: 1px solid #34435c; border-radius: 6px; padding: 6px 10px; font: inherit; font-size: .77rem; cursor: pointer; }
+.arcade-back { background: none; border-color: transparent; padding-left: 0; }
+.arcade-hud { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; font-size: .81rem; color: #a7b5cb; }
+.arcade-hud strong { color: #eef3ff; font-weight: 700; margin-left: 3px; font-variant-numeric: tabular-nums; }
+.arcade-screen { position: relative; border: 1px solid #334761; border-radius: 10px; overflow: hidden; background: #0b1324; }
+.arcade-screen canvas { width: 100%; height: auto; aspect-ratio: 8 / 5; display: block; touch-action: none; outline-offset: -3px; }
+.arcade-screen canvas:focus-visible { outline: 2px solid #91b8e8; }
+.arcade-overlay { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 10px; background: #071120d9; }
+.arcade-overlay p { color: #f1f3ff; font-size: 1.25rem; font-weight: 700; margin: 0; }
+.arcade-overlay span { font-size: .9rem; color: #a6bad6; }
+.arcade-serve { position: absolute; left: 50%; top: 68%; transform: translateX(-50%); padding: 5px 9px; background: #1c2c43; border: 1px solid #425471; border-radius: 6px; font-size: .75rem; color: #e4edf9; pointer-events: none; white-space: nowrap; }
+.arcade-controls { display: flex; justify-content: center; gap: 8px; }
+.arcade-controls button { border: 1px solid #3e526f; background: #1c2a41; border-radius: 8px; min-width: 56px; min-height: 44px; padding: 8px 15px; color: #e9f1fc; font: inherit; font-weight: 700; touch-action: none; user-select: none; cursor: pointer; }
+.arcade-controls button:active:not(:disabled) { background: #3b587e; }
+.arcade-controls button:disabled { opacity: .4; cursor: default; }
+.arcade-instructions { color: #a7b5cb; font-size: .78rem; text-align: center; margin: 0; }
+@media (max-width: 560px) {
+  .exam-wait-status { gap: 8px; flex-wrap: wrap; padding: 11px; }
+  .exam-wait-status .exam-primary, .arcade-wait-exit { width: 100%; margin: 1px 0 0; }
+  .arcade-heading { align-items: flex-start; }
+  .arcade-heading p { font-size: .75rem; }
+  .arcade-game-list { grid-template-columns: 1fr; gap: 8px; }
+  .arcade-card { flex-direction: row; min-height: 90px; }
+  .arcade-card canvas { width: 38%; align-self: stretch; object-fit: cover; border-bottom: 0; border-right: 1px solid #34435c; }
+  .arcade-card-copy { padding: 9px; gap: 3px; }
+  .arcade-play-label { padding-top: 3px; }
+  .arcade-toolbar { gap: 5px; }
+  .arcade-toolbar h3 { font-size: .86rem; }
+  .arcade-small, .arcade-back { padding: 5px; font-size: .72rem; }
+  .arcade-controls button { min-width: 46px; padding: 8px 12px; }
+}
