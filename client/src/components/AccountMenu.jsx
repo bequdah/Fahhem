@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../services/api';
 
 function Avatar({ account }) {
   const metadata = account.user_metadata || {};
@@ -16,10 +17,11 @@ function Avatar({ account }) {
   </span>;
 }
 
-export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary = false, inMistakes = false, onMistakes, onHome, disabled = false }) {
+export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary = false, inMistakes = false, onMistakes, onHome, onEngineering, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
+  const [ownerAccess, setOwnerAccess] = useState(false);
   const root = useRef(null);
   const trigger = useRef(null);
   const metadata = account.user_metadata || {};
@@ -43,6 +45,17 @@ export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary 
       document.removeEventListener('keydown', keyDown);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !onEngineering) { setOwnerAccess(false); return; }
+    const controller = new AbortController();
+    setOwnerAccess(false);
+    apiFetch('/api/admin/access', { signal: controller.signal, cache: 'no-store' })
+      .then(async response => response.ok && (await response.json()).allowed === true)
+      .then(allowed => { if (!controller.signal.aborted) setOwnerAccess(allowed); })
+      .catch(() => { if (!controller.signal.aborted) setOwnerAccess(false); });
+    return () => controller.abort();
+  }, [open, account.id, onEngineering]);
 
   async function signOut() {
     if (disabled || signingOut) return;
@@ -70,13 +83,14 @@ export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary 
     {open && <section className="profile-popover" aria-label="Your account">
       <div className="profile-identity">
         <Avatar account={account} />
-        <div className="profile-details"><strong>{name}</strong><span>{account.email}</span></div>
+        <div className="profile-details"><strong>{name}{ownerAccess && <small className="profile-owner-label">Admin</small>}</strong><span>{account.email}</span></div>
       </div>
       <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={navigate}>
         <span className="profile-folder" aria-hidden="true" />{inLibrary ? 'Home' : 'My Lectures'}
       </button>
       {onMistakes && !inMistakes && <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={() => { setOpen(false); onMistakes(); }}><span className="profile-bank-icon" aria-hidden="true">↻</span>Mistake Bank</button>}
       {inMistakes && onHome && <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={() => { setOpen(false); onHome(); }}>Home</button>}
+      {ownerAccess && onEngineering && <button type="button" className="profile-action profile-engineering" disabled={disabled || signingOut} onClick={() => { setOpen(false); onEngineering(); }}><span aria-hidden="true">⌘</span>Engineering Explorer</button>}
       <button type="button" className="profile-action profile-signout" disabled={disabled || signingOut} onClick={signOut}>
         <span className="profile-exit" aria-hidden="true">↪</span>{signingOut ? 'Signing out…' : 'Sign out'}
       </button>

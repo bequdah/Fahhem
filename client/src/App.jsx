@@ -1,5 +1,5 @@
 import { apiFetch } from './services/api';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import StudyText from './components/StudyText';
 import AskFahhem from './components/AskFahhem';
@@ -10,6 +10,8 @@ import { downloadLecture, saveLecture, setLectureFingerprint, findLectureByFinge
 import MistakeBank, { MistakeSync } from './components/MistakeBank';
 import { fingerprintFile, makeAttempt } from './services/mistakeLogic';
 import useMistakeQueue from './services/useMistakeQueue';
+
+const EngineeringExplorer = lazy(() => import('./components/EngineeringExplorer'));
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -174,6 +176,8 @@ function App({ account = null, onSignOut } = {}) {
   const [slides, setSlides] = useState([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const [engineeringOpen, setEngineeringOpen] = useState(false);
+  const openEngineering = useCallback(() => { setEngineeringOpen(true); window.scrollTo({ top: 0 }); }, []);
   const [fingerprint, setFingerprint] = useState(null);
   const mistakeQueue = useMistakeQueue(account?.id);
   const syncNotice = account ? <MistakeSync queue={mistakeQueue} /> : null;
@@ -608,8 +612,9 @@ function App({ account = null, onSignOut } = {}) {
     await onSignOut();
   }
 
+  if (account && engineeringOpen) return <Suspense fallback={<main className="home-page"><p role="status">Opening Engineering Explorer…</p></main>}><EngineeringExplorer onBack={() => setEngineeringOpen(false)} /></Suspense>;
   if (account && bankOpen) return <MistakeBank account={account} queue={mistakeQueue} onBack={closeBank}
-    onHome={() => leaveBank(false)} onLibrary={() => leaveBank(true)} onSignOut={signOutWithPending}
+    onHome={() => leaveBank(false)} onLibrary={() => leaveBank(true)} onSignOut={signOutWithPending} onEngineering={openEngineering}
     onReview={reviewMistake} onUploadSource={uploadMistakeSource} loading={isLoading} progress={ocrProgress} sourceError={uploadError} />;
 
   if (slides.length > 0) {
@@ -742,7 +747,7 @@ function App({ account = null, onSignOut } = {}) {
     window.scrollTo({ top: 0 });
   }
 
-  if (account && libraryOpen) return <LectureLibrary account={account} onSignOut={signOutWithPending} onMistakes={openBank} syncNotice={syncNotice} onHome={() => navigateLibrary(false)} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
+  if (account && libraryOpen) return <LectureLibrary account={account} onEngineering={openEngineering} onSignOut={signOutWithPending} onMistakes={openBank} syncNotice={syncNotice} onHome={() => navigateLibrary(false)} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
 
   return (
     <main className="home-page" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()}>
@@ -750,7 +755,7 @@ function App({ account = null, onSignOut } = {}) {
         <span className="fahhem-wordmark" aria-label="Fahhem">
           FA<span className="accent">HH</span>EM
         </span>
-        {account && <AccountMenu account={account} onSignOut={signOutWithPending} onMistakes={openBank} onNavigate={() => navigateLibrary(true)} disabled={isLoading || isSaving} />}
+        {account && <AccountMenu account={account} onEngineering={openEngineering} onSignOut={signOutWithPending} onMistakes={openBank} onNavigate={() => navigateLibrary(true)} disabled={isLoading || isSaving} />}
       </header>
       {syncNotice}
       <section className="home-main" aria-labelledby="app-title">

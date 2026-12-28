@@ -39,6 +39,11 @@ status="$(curl --silent --show-error --max-time 15 -o "$tmp/unauthorized.json" -
 test "$status" = 401
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["error"]' "$tmp/unauthorized.json"
 echo 'PASS: production authentication rejects unsigned requests (no provider call)'
+for path in access explorer; do
+  status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$origin/api/admin/$path")"
+  test "$status" = 401
+done
+echo 'PASS: owner documentation endpoints reject unsigned requests'
 
 # The backend should run as a non-root user and have a writable persistent local cache.
 docker compose exec -T backend node -e 'if(process.getuid()===0)process.exit(1);require("fs").writeFileSync("/app/cache/.ci-volume-check","fahhem",{mode:0o600})'
