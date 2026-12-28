@@ -20,6 +20,18 @@ curl --fail --silent --show-error --max-time 15 "$origin$asset" > "$tmp/bundle.j
 test -s "$tmp/bundle.js"
 echo 'PASS: Nginx serves Vite production HTML and JS'
 
+# PDF.js uses a separately bundled ES-module worker (.mjs). HTTP 200 alone
+# is not enough: browsers enforce a JavaScript MIME type for module workers.
+worker="$(docker compose exec -T frontend sh -c 'set -- /usr/share/nginx/html/assets/pdf.worker*.mjs; test "$#" -eq 1 && test -f "$1" && basename "$1"')"
+curl --fail --silent --show-error --max-time 15 -D "$tmp/worker-headers.txt" -o "$tmp/pdf-worker.mjs" "$origin/assets/$worker"
+test -s "$tmp/pdf-worker.mjs"
+if ! grep -Eiq '^content-type:[[:space:]]*(application|text)/javascript([[:space:];]|$)' "$tmp/worker-headers.txt"; then
+  echo 'FAIL: PDF.js worker is not served with a JavaScript Content-Type'
+  cat "$tmp/worker-headers.txt"
+  exit 1
+fi
+echo 'PASS: PDF.js module worker is served with JavaScript MIME type'
+
 curl --fail --silent --show-error --max-time 15 "$origin/api/health" | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["status"]=="ok" and data["service"]=="fahhem-api" and data["cacheBackend"]=="local"'
 echo 'PASS: same-origin API proxy and backend health'
 
