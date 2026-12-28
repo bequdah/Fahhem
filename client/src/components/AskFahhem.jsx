@@ -1,6 +1,7 @@
 import { apiFetch } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
+import LectureAudio from './LectureAudio';
 
 const MAX_QUESTION_LENGTH = 1000;
 const HISTORY_LIMIT = 6;
@@ -10,6 +11,7 @@ function FaheemWordmark() {
 }
 
 export default function AskFahhem({ source, explanation, slideNumber, children }) {
+  const [listening, setListening] = useState(false);
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState([]);
   const active = useRef(null);
@@ -24,11 +26,11 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
   }, []);
 
   useEffect(() => {
-    if (!turns.length || !content.current || !lastTurn.current) return;
+    if (listening || !turns.length || !content.current || !lastTurn.current) return;
     const container = content.current;
     container.scrollTop += lastTurn.current.getBoundingClientRect().top -
       container.getBoundingClientRect().top - 16;
-  }, [turns]);
+  }, [turns, listening]);
 
   async function send(question, retry = false) {
     const cleaned = question.trim();
@@ -80,7 +82,14 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
 
   return (
     <>
-      <div className="explanation-content" dir="rtl" ref={content}>
+      <div className="lecture-tabs" role="group" aria-label="Study mode">
+        <button type="button" aria-pressed={!listening} onClick={() => setListening(false)}>Explanation</button>
+        <button type="button" aria-pressed={listening} onClick={() => setListening(true)}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/></svg>
+          Listen
+        </button>
+      </div>
+      <div className="explanation-content" dir="rtl" ref={content} hidden={listening}>
         {children}
         {!!turns.length && (
           <section className="ask-thread" aria-label="Ask Faheem conversation" aria-live="polite" aria-relevant="additions text">
@@ -108,7 +117,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
           </section>
         )}
       </div>
-      <form className="ask-composer" aria-label="Ask Faheem" onSubmit={submit}>
+      <form className="ask-composer" hidden={listening} aria-label="Ask Faheem" onSubmit={submit}>
         <label htmlFor="ask-question" className="ask-label">Ask <FaheemWordmark /></label>
         <div className="ask-input-row">
           <textarea
@@ -130,6 +139,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
           <button type="submit" className="ask-send" disabled={pending || !draft.trim()} aria-label="Send question">Send</button>
         </div>
       </form>
+      <LectureAudio active={listening} explanation={explanation} />
     </>
   );
 }

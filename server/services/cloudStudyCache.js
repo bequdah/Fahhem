@@ -79,3 +79,47 @@ export function cloudStudyCache(settings, ownerId, mode, key) {
     },
   };
 }
+
+// One private object contains both the WAV and its transcript, preventing partial cache entries.
+export const MAX_AUDIO_CACHE_BYTES = 8 * 1024 * 1024;
+export function cloudAudioCache(settings, ownerId, key) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId) ||
+      !/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid audio cache scope.');
+  const path = '/storage/v1/object/';
+  const object = `fahhem-audio-cache/${ownerId}/${key}.json`;
+  const headers = { apikey: settings.secret };
+  return {
+    id: `supabase:${settings.url}:${object}`,
+    async read(validate, signal) {
+      try {
+        const response = await fetch(new URL(path + 'authenticated/' + object, settings.url).href, {
+          headers, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+        });
+        if (!response.ok) {
+          if (![400, 404].includes(response.status)) console.warn('[AUDIO CACHE] Read HTTP status:', response.status);
+          return null;
+        }
+        if (Number(response.headers.get('content-length')) > MAX_AUDIO_CACHE_BYTES) return null;
+        const raw = await response.text();
+        if (Buffer.byteLength(raw) > MAX_AUDIO_CACHE_BYTES) return null;
+        return validate(JSON.parse(raw));
+      } catch (error) {
+        signal?.throwIfAborted();
+        console.warn('[AUDIO CACHE] Read failed:', error.name);
+        return null;
+      }
+    },
+    async write(data) {
+      try {
+        const body = JSON.stringify(data);
+        if (Buffer.byteLength(body) > MAX_AUDIO_CACHE_BYTES) return;
+        const response = await fetch(new URL(path + object, settings.url).href, {
+          method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'x-upsert': 'true' },
+          body, redirect: 'error', signal: AbortSignal.timeout(20000),
+        });
+        if (!response.ok) console.warn('[AUDIO CACHE] Write HTTP status:', response.status);
+        else console.log(`[CLOUD CACHE SAVED] audio ${key.slice(0, 12)}`);
+      } catch (error) { console.warn('[AUDIO CACHE] Write failed:', error.name); }
+    },
+  };
+}

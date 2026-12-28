@@ -1,4 +1,5 @@
 import express from 'express';
+import { buildAudio } from '../services/audioService.js';
 import { askSlide, buildExam, studySlide, StudyError } from '../services/aiService.js';
 
 const router = express.Router();
@@ -13,7 +14,7 @@ function route(mode, responseField) {
         const answer = await askSlide(request.body || {}, controller.signal);
         if (!controller.signal.aborted) response.json(answer);
       } else {
-        const { data, cache } = await (mode === 'exam' ? buildExam(request.body || {}, controller.signal, request.accountId) : studySlide(mode, request.body || {}, controller.signal, request.accountId));
+        const { data, cache } = await (mode === 'audio' ? buildAudio(request.body || {}, controller.signal, request.accountId) : mode === 'exam' ? buildExam(request.body || {}, controller.signal, request.accountId) : studySlide(mode, request.body || {}, controller.signal, request.accountId));
         if (!controller.signal.aborted) {
           response.set('X-Fahhem-Cache', cache);
           response.json({ [responseField]: data });
@@ -34,5 +35,6 @@ router.post('/explain', route('explain', 'explanation'));
 router.post('/questions', route('questions', 'questions'));
 router.post('/ask', route('ask'));
 router.post('/exam', route('exam', 'questions'));
+router.post('/audio', route('audio', 'audio'));
 
 export default router;

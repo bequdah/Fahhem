@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cloudCacheSettings, cloudStudyCache } from './cloudStudyCache.js';
+import { cloudCacheSettings, cloudStudyCache, cloudAudioCache, MAX_AUDIO_CACHE_BYTES } from './cloudStudyCache.js';
 
 const defaultDirectory = fileURLToPath(new URL('../cache/', import.meta.url));
 const MAX_ENTRIES = 500;
@@ -27,9 +27,9 @@ export function studyCacheKey({ mode, instruction, schema, image, context = [] }
   return hash.digest('hex');
 }
 
-async function readEntry(path, validate) {
+async function readEntry(path, validate, maxBytes) {
   try {
-    if ((await stat(path)).size > MAX_ENTRY_BYTES) return null;
+    if ((await stat(path)).size > maxBytes) return null;
     const entry = JSON.parse(await readFile(path, 'utf8'));
     return validate(entry.data);
   } catch {
@@ -38,27 +38,27 @@ async function readEntry(path, validate) {
   }
 }
 
-async function prune(directory) {
+async function prune(directory, maxEntries) {
   const names = (await readdir(directory)).filter(name => /^[0-9a-f]{64}\.json$/.test(name));
-  if (names.length <= MAX_ENTRIES) return;
+  if (names.length <= maxEntries) return;
   const files = await Promise.all(names.map(async name => {
     const path = join(directory, name);
     const info = await stat(path).catch(() => null);
     return info && { path, modified: info.mtimeMs };
   }));
   const sorted = files.filter(Boolean).sort((a, b) => a.modified - b.modified);
-  await Promise.all(sorted.slice(0, Math.max(0, sorted.length - MAX_ENTRIES)).map(file => rm(file.path, { force: true })));
+  await Promise.all(sorted.slice(0, Math.max(0, sorted.length - maxEntries)).map(file => rm(file.path, { force: true })));
 }
 
-async function writeEntry(directory, path, data) {
+async function writeEntry(directory, path, data, maxBytes, maxEntries) {
   const temporary = join(directory, `.${randomUUID()}.tmp`);
   try {
     const contents = JSON.stringify({ createdAt: new Date().toISOString(), data });
-    if (Buffer.byteLength(contents) > MAX_ENTRY_BYTES) return;
+    if (Buffer.byteLength(contents) > maxBytes) return;
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await writeFile(temporary, contents, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     await rename(temporary, path);
-    await prune(directory);
+    await prune(directory, maxEntries);
   } catch (error) {
     console.warn('[CACHE] Could not save result:', error.code || error.name);
   } finally {
@@ -98,13 +98,16 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
   // Only verified server-side identities scope the cache; guest keys stay unchanged.
   if (ownerId) key = createHash('sha256').update(JSON.stringify([ownerId, key])).digest('hex');
   signal?.throwIfAborted();
-  const directory = resolve(process.env.FAHHEM_CACHE_DIR || defaultDirectory);
+  const audio = mode === 'audio';
+  const maxBytes = audio ? MAX_AUDIO_CACHE_BYTES : MAX_ENTRY_BYTES;
+  const maxEntries = audio ? 30 : MAX_ENTRIES;
+  const directory = resolve(process.env.FAHHEM_CACHE_DIR || defaultDirectory, ...(audio ? ['audio'] : []));
   const path = join(directory, `${key}.json`);
   const settings = cloudCacheSettings();
-  const cloud = settings && ownerId ? cloudStudyCache(settings, ownerId, mode, key) : null;
+  const cloud = settings && ownerId ? (audio ? cloudAudioCache(settings, ownerId, key) : cloudStudyCache(settings, ownerId, mode, key)) : null;
   const id = cloud?.id || path;
   const label = cloud ? 'CLOUD CACHE' : 'CACHE';
-  const stored = cloud ? await cloud.read(validate, signal) : await readEntry(path, validate);
+  const stored = cloud ? await cloud.read(validate, signal) : await readEntry(path, validate, maxBytes);
   signal?.throwIfAborted();
   if (stored !== null) {
     console.log(`[${label} HIT] ${mode} ${key.slice(0, 12)}`);
@@ -126,7 +129,7 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
       controller.signal.throwIfAborted();
       current.completed = true;
       if (cloud) await cloud.write(data);
-      else await writeEntry(directory, path, data);
+      else await writeEntry(directory, path, data, maxBytes, maxEntries);
       return data;
     }).finally(() => {
       if (pending.get(id) === current) pending.delete(id);
