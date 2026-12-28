@@ -52,3 +52,5 @@
 - 2026-12-28: Refined the English lecture script prompt to avoid academic-summary style and preserve source qualifications. Existing audio cache keys automatically invalidate on the prompt change; no new database migration required.
 
 - 2026-12-28: Separated Lecture Mode loading from written explanation, added bounded explanation-only model fallback and performance logs. Fifty server tests pass, including fallback, context expansion, cancellation, deadlines and unchanged cache; Vite build confirms the separate LectureAudio chunk. Real Render/Gemini latency and browser playback need verification after deployment.
+
+- 2026-12-28: Added the original Double H opening signature to the study modal; the centered wordmark disappears after 2.5 seconds and the fixed logo and slide label stay visible. Production build checked; browser appearance still to verify on deployment.

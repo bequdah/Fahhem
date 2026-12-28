@@ -564,7 +564,13 @@ function App({ account = null, onSignOut } = {}) {
                 <header className="explanation-header">
                   <div>
                     <p className="explanation-brand">FA<span>HH</span>EM</p>
-                    <p id="study-label" className="explanation-label">{study.mode === 'explain' ? 'EXPLANATION' : 'PRACTICE QUESTIONS'} · SLIDE {study.slide}</p>
+                    <p id="study-label" className="explanation-label study-slide-label">
+                      <span className="study-mode-sr">{study.mode === 'explain' ? 'Explanation of ' : 'Practice questions for '}</span>Slide {study.slide}
+                    </p>
+                  </div>
+                  <div className="study-header-intro" aria-hidden="true">
+                    <span className="study-header-wordmark">FA<span className="intro-h intro-h-first">H</span><span className="intro-h intro-h-second">H</span>EM</span>
+                    <span className="study-header-underline" />
                   </div>
                   <button ref={modalClose} className="close-explanation" type="button" aria-label="Close" onClick={closeStudy}>×</button>
                 </header>
