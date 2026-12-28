@@ -1,0 +1,15 @@
+# Allow only the source required at runtime. No .env, cache, test data or dependencies.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!server.js
+!routes/
+!routes/**
+!services/
+!services/**
+**/.env*
+**/*.pem
+**/*.key
+**/node_modules
+**/cache

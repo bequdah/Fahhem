@@ -1,0 +1,53 @@
+# Local, reproducible Docker stack. The hosted Vercel/Render deployments are unchanged.
+# Only the frontend is published, and only on the host loopback interface.
+services:
+  backend:
+    image: fahhem-backend:local
+    build:
+      context: ./server
+    init: true
+    environment:
+      NODE_ENV: ${FAHHEM_DOCKER_NODE_ENV:-development}
+      PORT: "3000"
+      CLIENT_ORIGINS: http://localhost:${FAHHEM_HTTP_PORT:-8080},http://127.0.0.1:${FAHHEM_HTTP_PORT:-8080}
+      REQUIRE_ACCOUNTS: ${REQUIRE_ACCOUNTS:-false}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      SUPABASE_CACHE_SECRET_KEY: ${SUPABASE_CACHE_SECRET_KEY:-}
+      FAHHEM_CACHE_BACKEND: ${FAHHEM_CACHE_BACKEND:-local}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_EXPLAIN_MODEL: ${GEMINI_EXPLAIN_MODEL:-}
+      GEMINI_EXPLAIN_FALLBACK_MODEL: ${GEMINI_EXPLAIN_FALLBACK_MODEL:-}
+      GEMINI_QUESTIONS_MODEL: ${GEMINI_QUESTIONS_MODEL:-}
+      GEMINI_ASK_MODEL: ${GEMINI_ASK_MODEL:-}
+      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-}
+      GEMINI_TTS_FALLBACK_MODEL: ${GEMINI_TTS_FALLBACK_MODEL:-}
+      GEMINI_TTS_VOICE: ${GEMINI_TTS_VOICE:-}
+    volumes:
+      - study-cache:/app/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  frontend:
+    image: fahhem-frontend:local
+    build:
+      context: ./client
+      args:
+        VITE_SUPABASE_URL: ${SUPABASE_URL:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+        VITE_REQUIRE_ACCOUNTS: ${REQUIRE_ACCOUNTS:-false}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FAHHEM_HTTP_PORT:-8080}:8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  study-cache:

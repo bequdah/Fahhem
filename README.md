@@ -96,9 +96,24 @@ Gemini returns inline and display LaTeX math inside existing JSON text fields. T
 - الكاش محلي ومضاف إلى .gitignore وليس مخصصًا حاليًا لمشاركة بيانات مستخدمين في نشر عام. يمكن مسحه بإغلاق السيرفر وحذف مجلد `server/cache/`.
 - النتائج التي ولدت قبل إضافة الكاش غير موجودة فيه؛ أول طلب بعدها ينشئ نسخة محفوظة.
 
+## التشغيل باستخدام Docker
+
+يمكن بناء الواجهة والسيرفر وتشغيلهما معًا من جذر المشروع باستخدام Docker Desktop / Docker Compose v2:
+
+```powershell
+docker compose up -d --build --wait --wait-timeout 90
+docker compose ps
+```
+
+افتح http://localhost:8080. هذا الوضع المحلي الافتراضي بدون مفاتيح يتيح فحص الواجهة والـ API فقط؛ لتشغيل تسجيل الدخول والذكاء الاصطناعي وكل ميزات الطالب، راجع [دليل Docker](docs/docker.md) لإعداد ملف `.env.docker` المحلي، وربط Supabase وGemini واختبار التشغيل. لا تغيّر إعدادات Vercel/Render الحالية.
+
+```powershell
+docker compose down
+```
+
 ## CI/CD
 
-يعمل [Fahhem CI](.github/workflows/main.yml) على Push وPull Request والتشغيل اليدوي، ويشغّل اختبارات السيرفر والواجهة والبناء على Node.js 24. يظهر Quality gate كفحص موحّد قبل اعتماد الإصدار، وتتوفر سجلات الاختبارات والبناء كـ Artifacts. لا تتطلب الاختبارات أي مفاتيح API حقيقية. راجع [دليل CI/CD](docs/ci-cd.md) لتشغيل الاختبارات وإعداد ربط النشر مع Render وVercel والتحقق منه.
+يعمل [Fahhem CI](.github/workflows/main.yml) على Push وPull Request والتشغيل اليدوي، ويشغّل اختبارات السيرفر والواجهة والبناء على Node.js 24. يظهر Quality gate كفحص موحّد يشترط نجاح الاختبارات والبناء وفحص تشغيل Docker قبل اعتماد الإصدار، وتتوفر سجلات الاختبارات والبناء كـ Artifacts. لا تتطلب الاختبارات أي مفاتيح API حقيقية. راجع [دليل CI/CD](docs/ci-cd.md) لتشغيل الاختبارات وإعداد ربط النشر مع Render وVercel والتحقق منه.
 
 ## التوثيق
 
