@@ -1,0 +1,120 @@
+name: Fahhem CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# PR code runs without write access or production credentials.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run backend tests and API smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/fahhem-backend"
+          npm test 2>&1 | tee "$RUNNER_TEMP/fahhem-backend/tests.log"
+      - name: Save backend test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-evidence
+          path: ${{ runner.temp }}/fahhem-backend/
+          if-no-files-found: warn
+          retention-days: 30
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run frontend tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/fahhem-frontend"
+          npm test 2>&1 | tee "$RUNNER_TEMP/fahhem-frontend/tests.log"
+      - name: Build production bundle (CI validation only)
+        run: npm run build 2>&1 | tee "$RUNNER_TEMP/fahhem-frontend/build.log"
+      - name: Verify build output
+        run: test -s dist/index.html
+      - name: Save frontend test and build evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-build-evidence
+          path: ${{ runner.temp }}/fahhem-frontend/
+          if-no-files-found: warn
+          retention-days: 30
+
+  quality-gate:
+    name: Quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [backend, frontend]
+    # A failed or skipped required job must not count as a passing release check.
+    if: always()
+    steps:
+      - name: Verify required jobs
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          {
+            echo "## Fahhem CI results"
+            echo ""
+            echo "Commit: $COMMIT"
+            echo ""
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Backend tests | $BACKEND_RESULT |"
+            echo "| Frontend tests and build | $FRONTEND_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$BACKEND_RESULT" != "success" || "$FRONTEND_RESULT" != "success" ]]; then
+            echo "A required check did not pass. Release checks failed."
+            exit 1
+          fi
+          echo "All required CI checks passed."
