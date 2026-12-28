@@ -14,3 +14,6 @@ client/dist/
 
 # Generated local study results (may contain lecture content).
 server/cache/
+
+# Safe Docker configuration template; real .env.docker remains ignored.
+!.env.docker.example

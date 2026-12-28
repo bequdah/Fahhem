@@ -88,11 +88,56 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Synthetic production account config: health and 401 only, no external API calls.
+    env:
+      FAHHEM_DOCKER_NODE_ENV: production
+      REQUIRE_ACCOUNTS: 'true'
+      SUPABASE_URL: https://ci-example.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      FAHHEM_CACHE_BACKEND: local
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build both images
+        run: |
+          mkdir -p "$RUNNER_TEMP/fahhem-docker"
+          docker compose config --quiet
+          docker compose build --pull 2>&1 | tee "$RUNNER_TEMP/fahhem-docker/build.log"
+      - name: Start both containers and check readiness
+        run: |
+          docker compose up -d --wait --wait-timeout 90 2>&1 | tee "$RUNNER_TEMP/fahhem-docker/startup.log"
+      - name: Smoke test through Nginx
+        run: bash scripts/docker-smoke.sh 2>&1 | tee "$RUNNER_TEMP/fahhem-docker/smoke.log"
+      - name: Collect container evidence
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/fahhem-docker"
+          docker compose ps -a > "$RUNNER_TEMP/fahhem-docker/containers.txt" 2>&1
+          docker compose images > "$RUNNER_TEMP/fahhem-docker/images.txt" 2>&1
+          docker compose logs --no-color > "$RUNNER_TEMP/fahhem-docker/containers.log" 2>&1
+      - name: Remove ephemeral CI containers and volume
+        if: always()
+        run: docker compose down -v --remove-orphans
+      - name: Save Docker evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: docker-build-and-smoke-evidence
+          path: ${{ runner.temp }}/fahhem-docker/
+          if-no-files-found: warn
+          retention-days: 30
+
   quality-gate:
     name: Quality gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [backend, frontend]
+    needs: [backend, frontend, docker]
     # A failed or skipped required job must not count as a passing release check.
     if: always()
     steps:
@@ -100,6 +145,7 @@ jobs:
         env:
           BACKEND_RESULT: ${{ needs.backend.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
           COMMIT: ${{ github.sha }}
         run: |
           {
@@ -111,9 +157,10 @@ jobs:
             echo "| --- | --- |"
             echo "| Backend tests | $BACKEND_RESULT |"
             echo "| Frontend tests and build | $FRONTEND_RESULT |"
+            echo "| Docker build and smoke test | $DOCKER_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [[ "$BACKEND_RESULT" != "success" || "$FRONTEND_RESULT" != "success" ]]; then
+          if [[ "$BACKEND_RESULT" != "success" || "$FRONTEND_RESULT" != "success" || "$DOCKER_RESULT" != "success" ]]; then
             echo "A required check did not pass. Release checks failed."
             exit 1
           fi

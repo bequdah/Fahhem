@@ -1,0 +1,16 @@
+# Build context allowlist: exclude local credentials, node_modules and old builds.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!nginx.conf
+!src/
+!src/**
+!public/
+!public/**
+**/.env*
+**/*.pem
+**/*.key
+**/node_modules
