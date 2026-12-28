@@ -130,3 +130,7 @@
 - GitHub Projects أو Jira مع milestones وtasks.
 - README badges لحالة build/test إذا طلبها التقييم.
 - Demo للفكرة والـ MVP والـ workflow الكامل.
+
+## Confirmed GP2 2026/2027 — CI/CD status
+
+The latest Application Track guide confirms GitHub, Actions and Docker are mandatory. The CI workflow is implemented at .github/workflows/main.yml; see [CI/CD guide](ci-cd.md) for local verification, first-run evidence, and provider-side delivery configuration. Local tests and build passed; hosted Actions and deployment integration still require actual verification. Docker is not yet implemented. Prior notes about possible GP1 deliverables (such as Docker Hub and a separate failing workflow) are not confirmed GP2 requirements.

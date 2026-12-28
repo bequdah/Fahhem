@@ -36,6 +36,6 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ error: 'حدث خطأ غير متوقع. حاول مرة ثانية.' });
 });
 
-app.listen(port, () => {
-  console.log(`Fahhem API listening on http://localhost:${port}`);
+const server = app.listen(port, () => {
+  console.log(`Fahhem API listening on http://localhost:${server.address().port}`);
 });
