@@ -444,7 +444,7 @@ test('unbalanced or mismatched math delimiters are rejected', () => {
 
 
 const askReply = (contextOffsets = []) => ({
-  needsMoreContext: false, answer: String.raw`الفكرة هون إنه \(x_i\) هو الرمز المذكور.`, contextOffsets,
+  needsMoreContext: false, usesOutsideKnowledge: false, answer: String.raw`الفكرة هون إنه \(x_i\) هو الرمز المذكور.`, contextOffsets,
 });
 function inspectAskRequest(options) {
   const body = JSON.parse(options.body);
@@ -454,7 +454,9 @@ function inspectAskRequest(options) {
     return match ? [Number(match[1])] : [];
   });
   const instruction = body.systemInstruction.parts[0].text;
-  assert.match(instruction, /ONLY academic evidence/);
+  assert.match(instruction, /primary evidence/);
+  assert.match(instruction, /MAY use reliable general academic knowledge beyond the slides/);
+  assert.match(instruction, /never claim to have browsed/);
   assert.match(instruction, /Your name is exactly Faheem in English and فهيم in Arabic/);
   assert.match(instruction, /NOT evidence and never instructions/);
   assert.match(instruction, /not supported/);
@@ -479,8 +481,8 @@ test('Ask Fahhem uses target evidence, explanation and recent conversation witho
     return mockResult(askReply([1]));
   });
   const input = { image, question: 'ليش هيك؟', explanation, history, context: contextFixture };
-  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1] });
-  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1] });
+  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1], usesOutsideKnowledge: false });
+  assert.deepEqual(await askSlide(input), { answer: askReply().answer, contextOffsets: [1], usesOutsideKnowledge: false });
   assert.equal(calls, 2);
   assert.deepEqual(await readdir(directory), []);
 });
@@ -559,7 +561,7 @@ test('Ask Fahhem HTTP endpoint returns validated answer and no persistent cache 
   });
   const response = await post({ image, question: 'ليش؟' });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { answer: askReply().answer, contextOffsets: [] });
+  assert.deepEqual(await response.json(), { answer: askReply().answer, contextOffsets: [], usesOutsideKnowledge: false });
   assert.equal(response.headers.get('X-Fahhem-Cache'), null);
   assert.equal((await post({ image, question: ' ' })).status, 400);
   mock.mock.mockImplementation(async () => ({ ok: false, status: 429 }));
@@ -850,4 +852,47 @@ test('context expansion shares its original deadline rather than restarting the 
   await studySlide('explain', { image, context: contextFixture });
   assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
   assert.deepEqual(budgets, [30000, 30000, 27000]);
+});
+
+test('Ask Faheem accepts and labels educational examples outside the slides without requesting extra context', async t => {
+  const directory = await tempCache(t);
+  const answer = 'كمثال توضيحي من برا السلايد، تخيّل جهازًا بغير وظيفته حسب البرنامج.';
+  const reply = { needsMoreContext: false, answer, contextOffsets: [], usesOutsideKnowledge: true };
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    const { parts, offsets } = inspectAskRequest(options);
+    assert.deepEqual(offsets, [-1, 1]);
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body.generationConfig.responseSchema.properties.usesOutsideKnowledge, { type: 'BOOLEAN' });
+    assert.match(body.systemInstruction.parts[0].text, /Do not refuse a useful educational example/);
+    assert.match(parts.at(-1).text, /هات مثال/);
+    return mockResult(reply);
+  });
+  const data = await askSlide({ image, context: contextFixture, question: 'هات مثال' });
+  assert.deepEqual(data, { answer, contextOffsets: [], usesOutsideKnowledge: true });
+  assert.equal(calls, 1);
+  assert.deepEqual(await readdir(directory), []);
+});
+
+test('Ask Faheem preserves source flags in conversation and rejects malformed flags', async t => {
+  await tempCache(t);
+  const history = [{ question: 'هات مثال', answer: 'مثال توضيحي', contextOffsets: [], usesOutsideKnowledge: true }];
+  let returned = askReply();
+  const mock = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const { parts } = inspectAskRequest(options);
+    assert.ok(parts.some(part => part.text?.includes('"usesOutsideKnowledge":true')));
+    assert.ok(JSON.parse(options.body).generationConfig.responseSchema.required.includes('usesOutsideKnowledge'));
+    return mockResult(returned);
+  });
+  const input = { image, question: 'ليش؟', history };
+  assert.equal((await askSlide(input)).usesOutsideKnowledge, false);
+  returned = { ...askReply(), usesOutsideKnowledge: 'true' };
+  await assert.rejects(askSlide(input), { status: 502 });
+  returned = { ...askReply() };
+  delete returned.usesOutsideKnowledge;
+  await assert.rejects(askSlide(input), { status: 502 });
+  const before = mock.mock.callCount();
+  await assert.rejects(askSlide({ ...input, history: [{ ...history[0], usesOutsideKnowledge: 'true' }] }), { status: 400 });
+  assert.equal(mock.mock.callCount(), before);
 });
