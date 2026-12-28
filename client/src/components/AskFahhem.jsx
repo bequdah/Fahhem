@@ -55,7 +55,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
     if (!cleaned || cleaned.length > MAX_QUESTION_LENGTH || active.current) return;
     const previous = retry ? turns.slice(0, -1) : turns;
     const history = previous.filter(turn => turn.status === 'success').slice(-HISTORY_LIMIT)
-      .map(({ question, answer, contextOffsets }) => ({ question, answer, contextOffsets }));
+      .map(({ question, answer, contextOffsets, usesOutsideKnowledge }) => ({ question, answer, contextOffsets, usesOutsideKnowledge }));
     const controller = new AbortController();
     active.current = controller;
     if (!retry) setDraft('');
@@ -79,7 +79,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
         throw new Error('لم يتم استلام إجابة صالحة. حاول مرة ثانية.');
       }
       if (active.current !== controller) return;
-      setTurns([...previous, { question: cleaned, status: 'success', answer: data.answer, contextOffsets: data.contextOffsets }]);
+      setTurns([...previous, { question: cleaned, status: 'success', answer: data.answer, contextOffsets: data.contextOffsets, usesOutsideKnowledge: data.usesOutsideKnowledge === true }]);
     } catch (error) {
       if (active.current !== controller) return;
       setTurns([...previous, {
@@ -121,6 +121,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
                     <>
                       <p className="ask-answer-text"><StudyText text={turn.answer} highlightEnglish /></p>
                       {!!turn.contextOffsets.length && <small className="context-reference" dir="ltr">Context: {turn.contextOffsets.map(offset => `Slide ${slideNumber + offset}`).join(' · ')}</small>}
+                      {turn.usesOutsideKnowledge && <small className="ask-outside-note" title="من معرفة النموذج العامة، دون بحث ويب مباشر">يتضمن توضيحًا من خارج المحاضرة</small>}
                     </>
                   )}
                   {turn.status === 'error' && (

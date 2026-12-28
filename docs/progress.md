@@ -56,3 +56,5 @@
 - 2026-12-28: Added the original Double H opening signature to the study modal; the centered wordmark disappears after 2.5 seconds and the fixed logo and slide label stay visible. Production build checked; browser appearance still to verify on deployment.
 
 - 2026-12-28: Slowed the Double H intro to 3.5 seconds based on live feedback; no effect on explanation latency or API usage.
+
+- 2026-12-28: Relaxed Ask Faheem's source policy to allow helpful general academic explanations and examples with explicit outside-lecture labeling. No changes to written slide explanation, audio, quiz or exam rules; no web lookup or extra model calls.
