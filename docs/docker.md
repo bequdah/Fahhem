@@ -90,7 +90,7 @@ Local cache is kept in the Compose named volume across container recreation. Nor
 
 ## 3. Automated Docker verification and GP2 evidence
 
-The existing Fahhem CI workflow now includes **Docker build and smoke test**. On a GitHub-hosted runner it builds both images with locked npm dependencies, starts the stack, waits for health, verifies the production HTML and a JavaScript asset, reaches the Express health endpoint through Nginx, verifies unauthenticated requests return 401, checks that both processes run as non-root and that a cache file survives container recreation. Synthetic account settings avoid calls to Gemini or Supabase. The CI job cleans up its ephemeral containers and volume. Quality gate requires Docker as well as the existing frontend and backend jobs to succeed. The check name used by Vercel remains unchanged.
+The existing Fahhem CI workflow now includes **Docker build and smoke test**. On a GitHub-hosted runner it builds both images with locked npm dependencies, starts the stack, waits for health, verifies the production HTML, a JavaScript asset and the PDF.js module worker’s JavaScript Content-Type, reaches the Express health endpoint through Nginx, verifies unauthenticated requests return 401, checks that both processes run as non-root and that a cache file survives container recreation. Synthetic account settings avoid calls to Gemini or Supabase. The CI job cleans up its ephemeral containers and volume. Quality gate requires Docker as well as the existing frontend and backend jobs to succeed. The check name used by Vercel remains unchanged.
 
 After pushing, verify the Docker job and Quality gate are green. Download the artifact **docker-build-and-smoke-evidence** containing build, smoke, and container logs/status. For GP2, also capture local `docker compose ps`, `docker compose images`, and the running authenticated application; record the tested SHA. A successful CI run does not prove real provider functionality. The first Docker build/run must be verified on a Docker-capable machine or hosted CI runner.
 
@@ -103,6 +103,7 @@ Base images use Node 24 and Nginx stable Alpine tags (security updates can chang
 - Backend unhealthy: inspect only the backend logs; check matching Supabase public credentials, required account configuration, and local/cloud cache selection.
 - Login returns to the hosted site: check the exact local redirect URL in Supabase.
 - AI or voice fails while health is green: verify the existing Gemini key, model availability, quota and Internet access. Do not put the Gemini key in Vite.
+- PDF worker fails to load: rebuild the frontend image after updating Nginx, hard-refresh the browser, and confirm the PDF worker’s .mjs request has a JavaScript Content-Type.
 - Image build fails: confirm registry/npm access and Docker disk space.
 
 References: [Docker Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/), [Compose up](https://docs.docker.com/reference/cli/docker/compose/up/), [named volumes](https://docs.docker.com/engine/storage/volumes/), [unprivileged Nginx](https://github.com/nginx/docker-nginx-unprivileged).
