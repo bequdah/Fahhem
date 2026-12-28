@@ -10,13 +10,55 @@ const MODEL_ENV = {
 };
 
 // A missing task-specific setting falls back to the existing shared model.
-// Never retry on a different model silently when a configured model fails.
+// Only the explanation-specific runner below can switch to a fallback model.
 export function getGeminiModel(mode) {
   return (MODEL_ENV[mode] && process.env[MODEL_ENV[mode]]?.trim()) ||
     process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 }
 const TIMEOUT_MS = 55000;
 const CONTEXT_TIMEOUT_MS = 90000;
+const EXPLAIN_TOTAL_MS = 60000;
+const EXPLAIN_CONTEXT_TOTAL_MS = 85000;
+const EXPLAIN_ATTEMPT_MS = 30000;
+const EXPLAIN_MIN_REMAINING_MS = 5000;
+
+function explainFallback(primary) {
+  const configured = process.env.GEMINI_EXPLAIN_FALLBACK_MODEL?.trim();
+  // Enable Fahhem's configured primary by default; other installations opt in.
+  const fallback = configured || (primary === 'gemini-3.5-flash' ? 'gemini-3.5-flash-lite' : '');
+  return fallback && fallback !== primary && fallback.toLowerCase() !== 'off' ? fallback : null;
+}
+
+// Keep one shared deadline and stick to the fallback if the context pass expands.
+function explanationRunner(signal, contextual = false) {
+  const primary = getGeminiModel('explain');
+  const fallback = explainFallback(primary);
+  const deadline = performance.now() + (contextual ? EXPLAIN_CONTEXT_TOTAL_MS : EXPLAIN_TOTAL_MS);
+  let model = primary;
+  let switched = false;
+  const attempt = async (parts, instruction, schema) => {
+    signal?.throwIfAborted();
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining < EXPLAIN_MIN_REMAINING_MS) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
+    return requestGemini('explain', parts, instruction, schema, signal, {
+      model, timeoutMs: Math.min(remaining, fallback ? EXPLAIN_ATTEMPT_MS : TIMEOUT_MS),
+    });
+  };
+  return async (parts, instruction, schema) => {
+    try {
+      return await attempt(parts, instruction, schema);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!fallback || switched || !error.retryableExplanation ||
+          deadline - performance.now() < EXPLAIN_MIN_REMAINING_MS) throw error;
+      switched = true;
+      model = fallback;
+      console.warn(`[gemini] mode=explain fallback=${fallback} from=${primary} reason=${error.upstreamStatus || error.status} remaining_ms=${Math.floor(deadline - performance.now())}`);
+      return attempt(parts, instruction, schema);
+    }
+  };
+}
+
 
 export class StudyError extends Error {
   constructor(status, message) {
@@ -231,8 +273,7 @@ function validateContextExplanation(value, offsets) {
 }
 
 async function generateContextExplanation(target, context, signal) {
-  const timeout = AbortSignal.timeout(CONTEXT_TIMEOUT_MS);
-  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const request = explanationRunner(signal, true);
   const initial = context.filter(item => Math.abs(item.offset) === 1);
   const canExpand = initial.length < context.length;
 
@@ -248,7 +289,7 @@ async function generateContextExplanation(target, context, signal) {
         ? 'First pass: additional adjacent context is available if essential target information is missing.'
         : 'Final pass: no further expansion is available; answer with the provided evidence and acknowledge missing information.' },
     ];
-    const result = await requestGemini('explain', parts, contextualInstruction, contextualSchema, requestSignal);
+    const result = await request(parts, contextualInstruction, contextualSchema);
     if (typeof result?.needsMoreContext !== 'boolean') throw invalidResult();
     if (result.needsMoreContext) {
       if (!allowExpansion) throw invalidResult();
@@ -257,17 +298,11 @@ async function generateContextExplanation(target, context, signal) {
     return validateContextExplanation(result.explanation, neighbors.map(item => item.offset));
   }
 
-  try {
-    const first = await pass(initial, canExpand);
-    if (first !== null) return first;
-    requestSignal.throwIfAborted();
-    console.log('[CONTEXT EXPAND] explain, adding outer neighbors');
-    return await pass(context, false);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    if (timeout.aborted) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
-    throw error;
-  }
+  const first = await pass(initial, canExpand);
+  if (first !== null) return first;
+  signal?.throwIfAborted();
+  console.log('[CONTEXT EXPAND] explain, adding outer neighbors');
+  return pass(context, false);
 }
 
 // Follow-up questions use the same visual evidence, but do not save personal
@@ -460,18 +495,23 @@ export async function studySlide(mode, input, signal, ownerId) {
 
 export async function generateStudy(mode, { text, image }, signal) {
   const parts = slideParts(text, image);
-  const parsed = await requestGemini(mode, parts, systemInstructionFor(mode), schemas[mode], signal);
+  const parsed = mode === 'explain'
+    ? await explanationRunner(signal)(parts, systemInstructionFor(mode), schemas[mode])
+    : await requestGemini(mode, parts, systemInstructionFor(mode), schemas[mode], signal);
   return mode === 'explain' ? validateExplanation(parsed) : validateQuestions(parsed);
 }
 
-export async function requestGemini(mode, parts, instruction, schema, signal) {
+export async function requestGemini(mode, parts, instruction, schema, signal, options = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new StudyError(503, 'مفتاح Gemini غير مضبوط على السيرفر.');
-  const model = getGeminiModel(mode);
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const model = options.model || getGeminiModel(mode);
+  const timeoutMs = options.timeoutMs || TIMEOUT_MS;
+  const taskLabel = options.task === 'audio-script' ? ' task=audio-script' : '';
+  const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let result;
   const started = Date.now();
+  console.log(`[gemini] start mode=${mode}${taskLabel} model=${model} timeout_ms=${timeoutMs}`);
   try {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -490,20 +530,35 @@ export async function requestGemini(mode, parts, instruction, schema, signal) {
       },
     );
     if (!response.ok) {
-      console.warn(`[gemini] HTTP ${response.status}, mode=${mode}, model=${model}`);
-      if (response.status === 429) throw new StudyError(429, 'تم تجاوز حد استخدام Gemini مؤقتًا. حاول بعد قليل.');
-      if ([400, 401, 403, 404].includes(response.status)) throw new StudyError(502, 'تعذر تشغيل Gemini. تحقق من إعدادات المفتاح والنموذج على السيرفر.');
-      throw new StudyError(502, 'خدمة Gemini غير متاحة حاليًا. حاول مرة ثانية.');
+      console.warn(`[gemini] HTTP ${response.status}, mode=${mode}${taskLabel}, model=${model}, duration_ms=${Date.now() - started}`);
+      const error = response.status === 429
+        ? new StudyError(429, 'تم تجاوز حد استخدام Gemini مؤقتًا. حاول بعد قليل.')
+        : [400, 401, 403, 404].includes(response.status)
+          ? new StudyError(502, 'تعذر تشغيل Gemini. تحقق من إعدادات المفتاح والنموذج على السيرفر.')
+          : new StudyError(502, 'خدمة Gemini غير متاحة حاليًا. حاول مرة ثانية.');
+      error.upstreamStatus = response.status;
+      error.retryableExplanation = [429, 500, 502, 503, 504].includes(response.status);
+      throw error;
     }
     result = await response.json();
+    requestSignal.throwIfAborted();
   } catch (error) {
+    if (signal?.aborted) {
+      console.warn(`[gemini] cancelled mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started}`);
+      throw error;
+    }
     if (error instanceof StudyError) throw error;
-    if (signal?.aborted) throw error;
-    if (timeout.aborted) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
+    if (timeout.aborted) {
+      console.warn(`[gemini] timeout mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started}`);
+      const failure = new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
+      failure.retryableExplanation = true;
+      throw failure;
+    }
+    console.warn(`[gemini] connection_error mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started}`);
     throw new StudyError(502, 'تعذر الاتصال بخدمة Gemini. حاول مرة ثانية.');
   }
   const usage = result?.usageMetadata;
-  if (usage) console.log(`[gemini] mode=${mode} model=${model} duration_ms=${Date.now() - started} input_tokens=${usage.promptTokenCount ?? '?'} output_tokens=${usage.candidatesTokenCount ?? '?'} total_tokens=${usage.totalTokenCount ?? '?'}`);
+  console.log(`[gemini] mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started} input_tokens=${usage?.promptTokenCount ?? '?'} output_tokens=${usage?.candidatesTokenCount ?? '?'} total_tokens=${usage?.totalTokenCount ?? '?'}`);
   const candidate = result?.candidates?.[0];
   if (!candidate || (candidate.finishReason && candidate.finishReason !== 'STOP')) throw invalidResult();
   const raw = candidate.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('').trim();

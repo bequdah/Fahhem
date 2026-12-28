@@ -107,7 +107,9 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
   const cloud = settings && ownerId ? (audio ? cloudAudioCache(settings, ownerId, key) : cloudStudyCache(settings, ownerId, mode, key)) : null;
   const id = cloud?.id || path;
   const label = cloud ? 'CLOUD CACHE' : 'CACHE';
+  const readStarted = performance.now();
   const stored = cloud ? await cloud.read(validate, signal) : await readEntry(path, validate, maxBytes);
+  console.log(`[PERF] mode=${mode} phase=cache_read backend=${cloud ? 'supabase' : 'local'} duration_ms=${Math.round(performance.now() - readStarted)} hit=${stored !== null}`);
   signal?.throwIfAborted();
   if (stored !== null) {
     console.log(`[${label} HIT] ${mode} ${key.slice(0, 12)}`);
@@ -128,8 +130,10 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
       const data = validate(await generate(controller.signal));
       controller.signal.throwIfAborted();
       current.completed = true;
+      const writeStarted = performance.now();
       if (cloud) await cloud.write(data);
       else await writeEntry(directory, path, data, maxBytes, maxEntries);
+      console.log(`[PERF] mode=${mode} phase=cache_write backend=${cloud ? 'supabase' : 'local'} duration_ms=${Math.round(performance.now() - writeStarted)}`);
       return data;
     }).finally(() => {
       if (pending.get(id) === current) pending.delete(id);

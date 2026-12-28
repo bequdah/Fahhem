@@ -1,7 +1,6 @@
 import { apiFetch } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
-import LectureAudio from './LectureAudio';
 
 const MAX_QUESTION_LENGTH = 1000;
 const HISTORY_LIMIT = 6;
@@ -12,6 +11,10 @@ function FaheemWordmark() {
 
 export default function AskFahhem({ source, explanation, slideNumber, children }) {
   const [listening, setListening] = useState(false);
+  const [audioOpened, setAudioOpened] = useState(false);
+  const [AudioPanel, setAudioPanel] = useState(null);
+  const [audioLoadError, setAudioLoadError] = useState(false);
+  const [audioLoadAttempt, setAudioLoadAttempt] = useState(0);
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState([]);
   const active = useRef(null);
@@ -19,6 +22,21 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
   const lastTurn = useRef(null);
   const input = useRef(null);
   const pending = turns.at(-1)?.status === 'loading';
+
+  // This component mounts only after the written explanation succeeds. Defer the
+  // audio code until the browser has a chance to display that result. Importing
+  // the module is local UI preparation only, not a Gemini request.
+  useEffect(() => {
+    let disposed = false;
+    const timer = window.setTimeout(() => {
+      import('./LectureAudio').then(module => {
+        if (!disposed) setAudioPanel(() => module.default);
+      }).catch(() => {
+        if (!disposed) setAudioLoadError(true);
+      });
+    }, 0);
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [audioLoadAttempt]);
 
   useEffect(() => () => {
     active.current?.abort();
@@ -84,7 +102,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
     <>
       <div className="lecture-tabs" role="group" aria-label="Study mode">
         <button type="button" aria-pressed={!listening} onClick={() => setListening(false)}>Explanation</button>
-        <button type="button" aria-pressed={listening} onClick={() => setListening(true)}>
+        <button type="button" aria-pressed={listening} onClick={() => { setAudioOpened(true); setListening(true); }}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/></svg>
           Listen
         </button>
@@ -139,7 +157,13 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
           <button type="submit" className="ask-send" disabled={pending || !draft.trim()} aria-label="Send question">Send</button>
         </div>
       </form>
-      <LectureAudio active={listening} explanation={explanation} />
+      {AudioPanel && audioOpened && <AudioPanel active={listening} explanation={explanation} />}
+      {listening && !AudioPanel && <section className="lecture-audio" dir="rtl">
+        {audioLoadError ? <div className="lecture-audio-state" role="alert">
+          <p className="error-message">تعذّر تحميل مشغّل الصوت. جرّب مرة ثانية أو حدّث الصفحة.</p>
+          <button className="retry-button" type="button" onClick={() => { setAudioLoadError(false); setAudioLoadAttempt(n => n + 1); }}>حاول مرة ثانية</button>
+        </div> : <div className="lecture-audio-state" role="status"><span className="loading-spinner" aria-hidden="true" /><strong>جاري تجهيز مشغّل الصوت...</strong></div>}
+      </section>}
     </>
   );
 }

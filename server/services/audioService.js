@@ -102,6 +102,8 @@ export function validateAudio(value) {
 
 async function synthesize(model, voice, sentences, signal) {
   const timeout = AbortSignal.timeout(90000);
+  const started = performance.now();
+  console.log(`[gemini] audio start model=${model} timeout_ms=90000`);
   let response;
   try {
     response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -117,7 +119,7 @@ async function synthesize(model, voice, sentences, signal) {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!response.ok) {
-      console.warn(`[gemini] audio model=${model} HTTP ${response.status}`);
+      console.warn(`[gemini] audio model=${model} HTTP ${response.status} duration_ms=${Math.round(performance.now() - started)}`);
       const error = new StudyError(response.status === 429 ? 429 : 502, response.status === 429 ? 'خلصت حصة الصوت مؤقتًا. حاول بعدين.' : 'خدمة الصوت مش متاحة حاليًا. حاول مرة ثانية.');
       error.canFallback = [429, 503, 502, 500].includes(response.status);
       throw error;
@@ -126,7 +128,7 @@ async function synthesize(model, voice, sentences, signal) {
     const audio = data.steps?.filter(s => s.type === 'model_output').flatMap(s => s.content || []).filter(c => c.type === 'audio').at(-1)?.data;
     if (typeof audio !== 'string' || audio.length > 8 * 1024 * 1024) throw invalid();
     const wav = readWav(Buffer.from(audio, 'base64'));
-    console.log(`[gemini] audio model=${model} duration_seconds=${wav.duration.toFixed(1)}`);
+    console.log(`[gemini] audio model=${model} duration_seconds=${wav.duration.toFixed(1)} generation_ms=${Math.round(performance.now() - started)}`);
     return { sentences, audio, starts: estimateStarts(sentences, wav), duration: wav.duration, voice, model };
   } catch (error) {
     signal?.throwIfAborted();
@@ -150,7 +152,7 @@ export async function buildAudio(input, signal, ownerId) {
       return valid;
     },
     generate: async upstream => {
-      const script = validateScript(await requestGemini('ask', [{ text: JSON.stringify(explanation) }], instruction, schema, upstream));
+      const script = validateScript(await requestGemini('ask', [{ text: JSON.stringify(explanation) }], instruction, schema, upstream, { task: 'audio-script' }));
       try { return await synthesize(model, voice, script, upstream); }
       catch (error) {
         if (!error.canFallback || fallback === model) throw error;
