@@ -123,3 +123,7 @@ docker compose down
 - [Implementation plan](docs/implementation-plan.md)
 - [Decisions](docs/decisions.md)
 - [Progress](docs/progress.md)
+
+## Engineering Explorer
+
+Optional private owner workspace for request-flow demonstrations and an OpenAPI 3.0 JSON download. Configure the server-side `FAHHEM_ADMIN_USER_ID` with the verified Supabase account UUID. See [setup and security](docs/engineering-explorer.md). All simulations are illustrative and do not invoke Gemini.

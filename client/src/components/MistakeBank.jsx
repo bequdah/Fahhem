@@ -81,7 +81,7 @@ function DeleteMistakeDialog({ row, deleting, ready, error, onCancel, onConfirm 
   </dialog>;
 }
 
-export default function MistakeBank({ account, queue, onBack, onHome, onLibrary, onSignOut, onReview, onUploadSource, loading, progress, sourceError }) {
+export default function MistakeBank({ account, queue, onBack, onHome, onLibrary, onSignOut, onEngineering, onReview, onUploadSource, loading, progress, sourceError }) {
   const [rows, setRows] = useState([]);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
@@ -150,7 +150,7 @@ export default function MistakeBank({ account, queue, onBack, onHome, onLibrary,
     finally { setReviewBusy(false); }
   }
   return <main className="library-page mistake-page">
-    <header className="library-header"><span className="fahhem-wordmark">FA<span className="accent">HH</span>EM</span><AccountMenu account={account} onSignOut={onSignOut} onNavigate={onLibrary} onHome={onHome} inMistakes disabled={busy || Boolean(practice)} /></header>
+    <header className="library-header"><span className="fahhem-wordmark">FA<span className="accent">HH</span>EM</span><AccountMenu account={account} onEngineering={onEngineering} onSignOut={onSignOut} onNavigate={onLibrary} onHome={onHome} inMistakes disabled={busy || Boolean(practice)} /></header>
     <section className="library-main mistake-main">
       <button className="library-home" type="button" disabled={busy} onClick={onBack}>← Back</button>
       <div className="library-heading mistake-heading"><div><h1 ref={bankTitle} tabIndex={-1}>Mistake Bank</h1><p>Learn from your mistakes, one question at a time.</p></div><button className="account-primary" type="button" disabled={!ready || !filtered.length || Boolean(practice)} onClick={() => setPractice(filtered)}>Practice mistakes</button></div>

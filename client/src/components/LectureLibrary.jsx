@@ -19,7 +19,7 @@ function FileCard({ lecture, busy, onOpen, onDelete }) {
   </article>;
 }
 
-export default function LectureLibrary({ account, onSignOut, onHome, onMistakes, syncNotice, onUpload, onOpen, loading, progress, uploadError }) {
+export default function LectureLibrary({ account, onSignOut, onEngineering, onHome, onMistakes, syncNotice, onUpload, onOpen, loading, progress, uploadError }) {
   const [lectures, setLectures] = useState([]);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
@@ -45,7 +45,7 @@ export default function LectureLibrary({ account, onSignOut, onHome, onMistakes,
 
   const busy = loading || mutating;
   return <main className="library-page">
-    <header className="library-header"><Brand /><AccountMenu account={account} onSignOut={onSignOut} onNavigate={onHome} onMistakes={onMistakes} inLibrary disabled={busy} /></header>
+    <header className="library-header"><Brand /><AccountMenu account={account} onEngineering={onEngineering} onSignOut={onSignOut} onNavigate={onHome} onMistakes={onMistakes} inLibrary disabled={busy} /></header>
     <section className="library-main">
       <button type="button" className="library-home" onClick={onHome} disabled={busy}>← Back to Fahhem</button>
       <div className="library-heading"><div><h1>My Lectures</h1><p>Your personal lecture library.</p></div>

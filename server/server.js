@@ -2,6 +2,7 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import studyRouter from './routes/study.js';
+import { createAdminRouter } from './routes/admin.js';
 import { accountSettings, requireAccount } from './services/auth.js';
 import { cloudCacheSettings } from './services/cloudStudyCache.js';
 
@@ -23,6 +24,7 @@ app.use('/api', (request, response, next) => {
   });
 });
 app.use(express.json({ limit: '15mb' }));
+app.use('/api/admin', createAdminRouter());
 app.use('/api', studyRouter);
 
 app.get('/api/health', (_request, response) => {

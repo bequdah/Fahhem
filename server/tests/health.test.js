@@ -58,4 +58,8 @@ test('API starts, reports health and rejects an unauthenticated study request', 
   });
   assert.equal(unauthorized.status, 401);
   assert.ok((await unauthorized.json()).error);
+  for (const path of ['/api/admin/access', '/api/admin/explorer']) {
+    const blocked = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(3000) });
+    assert.equal(blocked.status, 401);
+  }
 });
