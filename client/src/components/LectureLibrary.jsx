@@ -19,7 +19,7 @@ function FileCard({ lecture, busy, onOpen, onDelete }) {
   </article>;
 }
 
-export default function LectureLibrary({ account, onSignOut, onHome, onUpload, onOpen, loading, progress, uploadError }) {
+export default function LectureLibrary({ account, onSignOut, onHome, onMistakes, syncNotice, onUpload, onOpen, loading, progress, uploadError }) {
   const [lectures, setLectures] = useState([]);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState('');
@@ -45,12 +45,13 @@ export default function LectureLibrary({ account, onSignOut, onHome, onUpload, o
 
   const busy = loading || mutating;
   return <main className="library-page">
-    <header className="library-header"><Brand /><AccountMenu account={account} onSignOut={onSignOut} onNavigate={onHome} inLibrary disabled={busy} /></header>
+    <header className="library-header"><Brand /><AccountMenu account={account} onSignOut={onSignOut} onNavigate={onHome} onMistakes={onMistakes} inLibrary disabled={busy} /></header>
     <section className="library-main">
       <button type="button" className="library-home" onClick={onHome} disabled={busy}>← Back to Fahhem</button>
       <div className="library-heading"><div><h1>My Lectures</h1><p>Your personal lecture library.</p></div>
         <label className="library-upload account-primary upload-button">{loading ? `Reading… ${progress}%` : '+ Upload lecture'}<input type="file" accept="application/pdf,image/png,image/jpeg" disabled={busy} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onUpload(file); }} /></label>
       </div>
+      {syncNotice}
       {error && <div role="alert" className="library-alert"><span>{error}</span><button type="button" className="account-secondary" disabled={busy} onClick={() => setRevision(n => n + 1)}>Refresh</button></div>}
       {uploadError && <p className="account-error" dir="rtl" role="alert">{uploadError}</p>}
       {pending ? <p className="account-muted" role="status">Loading your library…</p> : lectures.length ? <div className="library-list">{lectures.map(lecture => <FileCard key={lecture.id} lecture={lecture} busy={busy} onOpen={onOpen} onDelete={remove} />)}</div> :

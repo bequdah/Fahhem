@@ -6,7 +6,10 @@ import AskFahhem from './components/AskFahhem';
 import ExamMode from './components/ExamMode';
 import LectureLibrary from './components/LectureLibrary';
 import AccountMenu from './components/AccountMenu';
-import { downloadLecture, saveLecture } from './services/lectures';
+import { downloadLecture, saveLecture, setLectureFingerprint, findLectureByFingerprint } from './services/lectures';
+import MistakeBank, { MistakeSync } from './components/MistakeBank';
+import { fingerprintFile, makeAttempt } from './services/mistakeLogic';
+import useMistakeQueue from './services/useMistakeQueue';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -121,12 +124,20 @@ function ExplanationBody({ explanation, slideNumber }) {
   );
 }
 
-function QuestionsBody({ questions }) {
+function QuestionsBody({ questions, onAnswer, syncNotice }) {
   const [answers, setAnswers] = useState({});
+  const answeredQuestions = useRef(new Set());
+  function answer(item, index, choice) {
+    if (answeredQuestions.current.has(index)) return;
+    answeredQuestions.current.add(index);
+    setAnswers(current => ({ ...current, [index]: choice }));
+    onAnswer?.(item, choice);
+  }
 
   return (
     <div className="questions-body" dir="ltr">
       <h1 className="explanation-title">Practice Questions</h1>
+      {syncNotice}
       {questions.map((item, index) => (
         <article className="question-item" key={`${item.question}-${index}`}>
           <h2><span className="question-number">Q{index + 1}</span><span className="question-text"><StudyText text={item.question} /></span></h2>
@@ -142,7 +153,7 @@ function QuestionsBody({ questions }) {
                   type="button"
                   className={`question-option ${className}`}
                   key={optionIndex}
-                  onClick={() => setAnswers((current) => ({ ...current, [index]: optionIndex }))}
+                  onClick={() => answer(item, index, optionIndex)}
                   disabled={answered}
                 >
                   <span className="option-letter">{String.fromCharCode(65 + optionIndex)}</span>
@@ -162,6 +173,12 @@ function QuestionsBody({ questions }) {
 function App({ account = null, onSignOut } = {}) {
   const [slides, setSlides] = useState([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [fingerprint, setFingerprint] = useState(null);
+  const mistakeQueue = useMistakeQueue(account?.id);
+  const syncNotice = account ? <MistakeSync queue={mistakeQueue} /> : null;
+  const bankScroll = useRef(0);
+
   const [currentFile, setCurrentFile] = useState(null);
   const [savedLecture, setSavedLecture] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -339,7 +356,7 @@ function App({ account = null, onSignOut } = {}) {
     if (file) loadFile(file);
   }
 
-  async function loadFile(file, existingLecture = null) {
+  async function loadFile(file, existingLecture = null, review = null) {
     if (!file || uploadBusy.current || saveBusy.current) return;
     setUploadError('');
     if (file.size > MAX_FILE_SIZE) {
@@ -358,20 +375,33 @@ function App({ account = null, onSignOut } = {}) {
     setIsLoading(true);
     setOcrProgress(0);
     try {
+      const hash = account ? await fingerprintFile(file) : null;
+      if (review && hash !== review.lecture_fingerprint) throw new Error('This is not the original lecture file. Choose the same file used for the question.');
       const loadedSlides = isPdf
         ? await readPdf(file, setOcrProgress)
         : await readImage(file, setOcrProgress);
       if (!loadedSlides.length) throw new Error('الملف لا يحتوي على صفحات.');
+      if (review && !loadedSlides.some(slide => slide.number === review.source_slide)) throw new Error('The original slide is not available in this file.');
       setSlides(loadedSlides);
+      setFingerprint(hash);
+      if (existingLecture && hash && existingLecture.file_fingerprint !== hash) {
+        // Older saved lectures are linked on their first open after the migration.
+        setLectureFingerprint(existingLecture.id, hash).catch(() => console.warn('Could not link saved lecture fingerprint.'));
+      }
       setCurrentFile(account ? file : null);
       setSavedLecture(existingLecture);
       setSaveError('');
       setLectureVersion(version => version + 1);
       setExamOpen(false);
-      setCurrentIndex(0);
-      window.scrollTo({ top: 0 });
+      setCurrentIndex(review ? review.source_slide - 1 : 0);
+      if (review) {
+        setBankOpen(false);
+        scrollToSlide(review.source_slide);
+      } else window.scrollTo({ top: 0 });
+      return true;
     } catch (loadError) {
       setUploadError(loadError.message || 'تعذر معالجة الملف.');
+      return false;
     } finally {
       uploadBusy.current = false;
       setIsLoading(false);
@@ -452,7 +482,7 @@ function App({ account = null, onSignOut } = {}) {
     }
   }
 
-  async function openSavedLecture(lecture) {
+  async function openSavedLecture(lecture, review = null) {
     if (uploadBusy.current || saveBusy.current) return;
     uploadBusy.current = true;
     setIsLoading(true);
@@ -461,9 +491,10 @@ function App({ account = null, onSignOut } = {}) {
     try {
       const file = await downloadLecture(lecture);
       uploadBusy.current = false;
-      await loadFile(file, lecture);
+      return await loadFile(file, lecture, review);
     } catch (error) {
       setUploadError(error.message || 'Could not open lecture.');
+      return false;
     } finally {
       uploadBusy.current = false;
       setIsLoading(false);
@@ -476,7 +507,7 @@ function App({ account = null, onSignOut } = {}) {
     setIsSaving(true);
     setSaveError('');
     try {
-      setSavedLecture(await saveLecture(currentFile, slides.length));
+      setSavedLecture(await saveLecture(currentFile, slides.length, fingerprint));
     } catch (error) {
       setSaveError(error.message || 'Could not save lecture.');
     } finally {
@@ -495,12 +526,91 @@ function App({ account = null, onSignOut } = {}) {
     setLibraryOpen(true);
     setSavedLecture(null);
     setCurrentFile(null);
+    setFingerprint(null);
     setSaveError('');
     setUploadError('');
     setCurrentIndex(0);
     setLectureVersion(version => version + 1);
     window.scrollTo({ top: 0 });
   }
+
+  function recordQuizAnswer(item, selected) {
+    if (!account || !fingerprint) return;
+    const source = { fingerprint, name: currentFile.name };
+    const slide = study.slide;
+    mistakeQueue.enqueue(async () => [await makeAttempt(source, item, slide, selected, 'quiz')]);
+  }
+
+  function recordExamAnswers(questions, answers) {
+    if (!account || !fingerprint) return;
+    const source = { fingerprint, name: currentFile.name };
+    mistakeQueue.enqueue(() => Promise.all(questions.map((item, index) =>
+      makeAttempt(source, item, item.sourceSlide, answers[index], 'exam'))));
+  }
+
+  function scrollToSlide(number) {
+    setCurrentIndex(number - 1);
+    requestAnimationFrame(() => {
+      const page = document.querySelector(`[aria-label="Slide ${number}"]`);
+      page?.scrollIntoView({ block: 'center' });
+      page?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }
+
+  function showBank() {
+    if (uploadBusy.current || saveBusy.current) return;
+    bankScroll.current = window.scrollY;
+    setSelectedSlide(null);
+    setUploadError('');
+    setBankOpen(true);
+    window.scrollTo({ top: 0 });
+  }
+  function openBank() {
+    if (studyOpen || examOpen) return;
+    showBank();
+  }
+  function closeBank() {
+    if (uploadBusy.current) return;
+    setBankOpen(false);
+    setUploadError('');
+    requestAnimationFrame(() => window.scrollTo({ top: bankScroll.current }));
+  }
+  function leaveBank(toLibrary) {
+    if (uploadBusy.current || saveBusy.current) return;
+    if (slides.length && !savedLecture && !window.confirm('Leave this unsaved lecture? Your recorded mistakes will remain.')) return;
+    setSlides([]);
+    setCurrentFile(null);
+    setSavedLecture(null);
+    setFingerprint(null);
+    setBankOpen(false);
+    setLibraryOpen(toLibrary);
+    setUploadError('');
+    window.scrollTo({ top: 0 });
+  }
+  async function reviewMistake(row) {
+    setUploadError('');
+    if (fingerprint === row.lecture_fingerprint && slides.some(slide => slide.number === row.source_slide)) {
+      setBankOpen(false);
+      scrollToSlide(row.source_slide);
+      return true;
+    }
+    const lecture = await findLectureByFingerprint(account.id, row.lecture_fingerprint);
+    if (!lecture) return false;
+    if (slides.length && !savedLecture && !window.confirm('Replace your current unsaved lecture?')) return false;
+    return await openSavedLecture(lecture, row);
+  }
+  async function uploadMistakeSource(file, row) {
+    if (slides.length && !savedLecture && !window.confirm('Replace your current unsaved lecture?')) return;
+    await loadFile(file, null, row);
+  }
+  async function signOutWithPending() {
+    if (mistakeQueue.pending && !window.confirm('Some study attempts are not synced. Sign out and discard pending attempts?')) throw new Error('Sign-out cancelled. Retry sync first.');
+    await onSignOut();
+  }
+
+  if (account && bankOpen) return <MistakeBank account={account} queue={mistakeQueue} onBack={closeBank}
+    onHome={() => leaveBank(false)} onLibrary={() => leaveBank(true)} onSignOut={signOutWithPending}
+    onReview={reviewMistake} onUploadSource={uploadMistakeSource} loading={isLoading} progress={ocrProgress} sourceError={uploadError} />;
 
   if (slides.length > 0) {
     return (
@@ -513,12 +623,14 @@ function App({ account = null, onSignOut } = {}) {
             {account && <button className="reader-upload account-reader-back" type="button" disabled={isLoading || isSaving || studyOpen || examOpen} onClick={backToLibrary}>← My Lectures</button>}
             {account && <button className="reader-upload account-save-button" type="button" disabled={isLoading || isSaving || Boolean(savedLecture) || studyOpen || examOpen} onClick={saveCurrentLecture}>{savedLecture ? 'Saved ✓' : isSaving ? 'Saving…' : 'Save lecture'}</button>}
             <button ref={examTrigger} type="button" className="reader-exam-button" disabled={isLoading || studyOpen || examOpen} onClick={() => { setSelectedSlide(null); setExamOpen(true); }}>Exam Mode</button>
+            {account && <button type="button" className="reader-mistake-button" disabled={isLoading || isSaving || studyOpen || examOpen} onClick={openBank}>Mistake Bank</button>}
             {!account && <label className="reader-upload upload-button">
               {isLoading ? `جاري قراءة الملف... ${ocrProgress}%` : 'Upload lecture'}
               <input type="file" accept="application/pdf,image/png,image/jpeg" onChange={handleFileChange} disabled={isLoading || studyOpen || examOpen} />
             </label>}
           </div>
         </header>
+        {syncNotice}
         {uploadError && <p className="reader-error error-message" role="alert">{uploadError}</p>}
         {saveError && <p className="reader-error error-message" role="alert">{saveError}</p>}
 
@@ -545,7 +657,7 @@ function App({ account = null, onSignOut } = {}) {
           </div>
         )}
 
-        <ExamMode key={lectureVersion} open={examOpen} slides={slides} prepareImage={prepareImageForAI} onClose={() => {
+        <ExamMode key={lectureVersion} open={examOpen} slides={slides} prepareImage={prepareImageForAI} onSubmitAttempts={recordExamAnswers} syncNotice={syncNotice} onMistakeBank={account ? () => { setExamOpen(false); showBank(); } : undefined} onClose={() => {
           setExamOpen(false);
           requestAnimationFrame(() => examTrigger.current?.focus({ preventScroll: true }));
         }} onReview={number => {
@@ -581,7 +693,7 @@ function App({ account = null, onSignOut } = {}) {
                 ) : (
                   <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
                     {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
-                    {study.status === 'success' && <QuestionsBody questions={study.data} />}
+                    {study.status === 'success' && <QuestionsBody questions={study.data} onAnswer={recordQuizAnswer} syncNotice={syncNotice} />}
                     {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
                   </div>
                 )}
@@ -630,7 +742,7 @@ function App({ account = null, onSignOut } = {}) {
     window.scrollTo({ top: 0 });
   }
 
-  if (account && libraryOpen) return <LectureLibrary account={account} onSignOut={onSignOut} onHome={() => navigateLibrary(false)} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
+  if (account && libraryOpen) return <LectureLibrary account={account} onSignOut={signOutWithPending} onMistakes={openBank} syncNotice={syncNotice} onHome={() => navigateLibrary(false)} onUpload={loadFile} onOpen={openSavedLecture} loading={isLoading} progress={ocrProgress} uploadError={uploadError} />;
 
   return (
     <main className="home-page" onDragOver={(event) => event.preventDefault()} onDrop={(event) => event.preventDefault()}>
@@ -638,8 +750,9 @@ function App({ account = null, onSignOut } = {}) {
         <span className="fahhem-wordmark" aria-label="Fahhem">
           FA<span className="accent">HH</span>EM
         </span>
-        {account && <AccountMenu account={account} onSignOut={onSignOut} onNavigate={() => navigateLibrary(true)} disabled={isLoading || isSaving} />}
+        {account && <AccountMenu account={account} onSignOut={signOutWithPending} onMistakes={openBank} onNavigate={() => navigateLibrary(true)} disabled={isLoading || isSaving} />}
       </header>
+      {syncNotice}
       <section className="home-main" aria-labelledby="app-title">
         <h1 id="app-title" className="home-title">
           <span>Don't just read.</span>
