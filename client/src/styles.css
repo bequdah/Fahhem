@@ -544,7 +544,7 @@ button.exam-option:hover { border-color: #91b8e8; }
   gap: 5px;
   pointer-events: none;
   user-select: none;
-  animation: study-intro-once 2.5s ease both;
+  animation: study-intro-once 3.5s ease both;
 }
 .study-header-wordmark {
   color: #fff;
@@ -564,20 +564,20 @@ button.exam-option:hover { border-color: #91b8e8; }
   background: linear-gradient(90deg, #a81779, #e72f91);
   background-clip: text;
   -webkit-background-clip: text;
-  animation: study-h-fill .65s cubic-bezier(.2,.75,.3,1) .15s both;
+  animation: study-h-fill .9s cubic-bezier(.2,.75,.3,1) .2s both;
 }
 .intro-h-second::after {
   background: linear-gradient(90deg, #e72f91, #f56bb5);
   background-clip: text;
   -webkit-background-clip: text;
-  animation-delay: .32s;
+  animation-delay: .45s;
 }
 .study-header-underline {
   width: 36%;
   height: 2px;
   background: linear-gradient(90deg, #a81779, #f56bb5);
   border-radius: 2px;
-  animation: study-intro-underline .48s ease .6s both;
+  animation: study-intro-underline .65s ease .85s both;
 }
 @keyframes study-h-fill { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes study-intro-underline { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }

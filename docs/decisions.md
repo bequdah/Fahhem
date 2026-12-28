@@ -116,3 +116,5 @@ Diagnostics: browser logs local preparation and end-to-end durations, reports bo
 ## 2026-12-28 — One-shot Double H header signature
 
 The slide-study modal keeps its original compact header with the small static FAHHEM mark and close control. A centered decorative wordmark animates the two H fills and fades out within 2.5 seconds of opening, independently of API completion; the unchanged DOM node prevents replay during loading/result changes or Explanation/Listen switches. Absolute positioning and pointer-events:none prevent layout shifts or blocked controls. Reduced-motion and very narrow layouts skip the animation. Visible label is simplified to Slide N while the accessible dialog label retains the study mode. No network, server, or cache changes.
+
+- Extend the Double H intro from 2.5 to 3.5 seconds after live user feedback, slowing both H fills and underline proportionally; the transition remains decorative and independent of explanation rendering.
