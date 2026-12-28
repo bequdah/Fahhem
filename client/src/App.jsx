@@ -385,10 +385,13 @@ function App({ account = null, onSignOut } = {}) {
     activeRequest.current = controller;
     setStudy({ slide: slide.number, mode, status: 'loading' });
     let timedOut = false;
+    const started = performance.now();
+    // Allow the API's bounded fallback and cache/auth overhead to finish.
+    // Questions keep their previous timeout.
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, mode === 'explain' && slides.length > 1 ? 100000 : 65000);
+    }, mode === 'explain' ? (slides.length > 1 ? 115000 : 85000) : 65000);
 
     try {
       const image = await prepareImageForAI(slide.image);
@@ -409,13 +412,17 @@ function App({ account = null, onSignOut } = {}) {
       }
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
       const source = { text: slide.text, image, ...(context.length ? { context } : {}) };
+      const preparedAt = performance.now();
+      const prepareMs = Math.round(preparedAt - started);
+      console.info(`[Fahhem] mode=${mode} prepare_ms=${prepareMs} context_images=${context.length}`);
       const response = await apiFetch(`/api/${mode}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Fahhem-Prepare-Ms': String(prepareMs) },
         body: JSON.stringify(source),
         signal: controller.signal,
       });
       const result = await response.json().catch(() => null);
+      console.info(`[Fahhem] mode=${mode} status=${response.status} api_ms=${Math.round(performance.now() - preparedAt)}`);
       if (!response.ok) throw new Error(result?.error || `تعذر إكمال الطلب (${response.status}).`);
       const data = mode === 'explain' ? result?.explanation : result?.questions;
       if (mode === 'explain' ? !data?.sections?.length : !Array.isArray(data) || !data.length) {
@@ -430,6 +437,7 @@ function App({ account = null, onSignOut } = {}) {
         error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : error.message || 'تعذر الاتصال بالخادم.',
       });
     } finally {
+      console.info(`[Fahhem] mode=${mode} total_ms=${Math.round(performance.now() - started)} cancelled=${controller.signal.aborted} timeout=${timedOut}`);
       window.clearTimeout(timeoutId);
       if (activeRequest.current === controller) activeRequest.current = null;
     }

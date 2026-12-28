@@ -14,7 +14,13 @@ const verifyAccount = requireAccount(accounts);
 app.use(cors(accounts.origins.length ? { origin: accounts.origins } : {}));
 app.use('/api', (request, response, next) => {
   if (request.method === 'GET' && request.path === '/health') return next();
-  return verifyAccount(request, response, next);
+  const started = performance.now();
+  return verifyAccount(request, response, () => {
+    if (request.path === '/explain' || request.path === '/audio') {
+      console.log(`[PERF] mode=${request.path.slice(1)} phase=auth duration_ms=${Math.round(performance.now() - started)}`);
+    }
+    next();
+  });
 });
 app.use(express.json({ limit: '15mb' }));
 app.use('/api', studyRouter);

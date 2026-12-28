@@ -710,3 +710,144 @@ test('exam endpoint returns questions and cache status', async t => {
   assert.equal(cached.headers.get('X-Fahhem-Cache'), 'HIT');
   await cached.json();
 });
+
+async function explainFallbackFixture(t) {
+  await tempCache(t);
+  const keys = ['GEMINI_EXPLAIN_MODEL', 'GEMINI_EXPLAIN_FALLBACK_MODEL'];
+  const old = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.GEMINI_EXPLAIN_MODEL = 'gemini-3.5-flash';
+  delete process.env.GEMINI_EXPLAIN_FALLBACK_MODEL;
+  t.after(() => {
+    for (const key of keys) {
+      if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key];
+    }
+  });
+}
+const requestedModel = url => /models\/([^:]+):generateContent$/.exec(url)[1];
+
+test('explanation switches to fallback on 503 and caches under the existing content identity', async t => {
+  await explainFallbackFixture(t);
+  const calls = [];
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(requestedModel(url));
+    bodies.push(JSON.parse(options.body));
+    return calls.length === 1 ? { ok: false, status: 503 } : mockResult(explanation);
+  });
+  const first = await studySlide('explain', { image });
+  assert.deepEqual(first, { data: explanation, cache: 'MISS' });
+  assert.deepEqual(calls, ['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.deepEqual(await studySlide('explain', { image }), { data: explanation, cache: 'HIT' });
+  assert.equal(calls.length, 2);
+});
+
+test('context expansion stays on fallback after 429 and does not generate audio', async t => {
+  await explainFallbackFixture(t);
+  const calls = [];
+  const windows = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(requestedModel(url));
+    windows.push(inspectContextRequest(options).offsets);
+    if (calls.length === 1) return { ok: false, status: 429 };
+    if (calls.length === 2) return mockResult({ needsMoreContext: true });
+    return mockResult(contextAnswer([2]));
+  });
+  const result = await studySlide('explain', { image, context: contextFixture });
+  assert.deepEqual(result.data, contextAnswer([2]).explanation);
+  assert.deepEqual(calls, ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(windows, [[-1, 1], [-1, 1], [-2, -1, 1, 2]]);
+});
+
+test('fallback is not attempted for configuration errors, invalid responses, cancellation or disabled switching', async t => {
+  await explainFallbackFixture(t);
+  const models = [];
+  let status = 401;
+  const mock = t.mock.method(globalThis, 'fetch', async url => {
+    models.push(requestedModel(url));
+    return { ok: false, status };
+  });
+  await assert.rejects(generateStudy('explain', { image }), { status: 502 });
+  assert.equal(models.length, 1);
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    return mockResult({ title: 'invalid' });
+  });
+  await assert.rejects(generateStudy('explain', { image }), { status: 502 });
+  assert.equal(models.length, 2);
+  const controller = new AbortController();
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    controller.abort();
+    return { ok: false, status: 503 };
+  });
+  await assert.rejects(generateStudy('explain', { image }, controller.signal), { name: 'AbortError' });
+  assert.equal(models.length, 3);
+  process.env.GEMINI_EXPLAIN_FALLBACK_MODEL = 'off';
+  status = 429;
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    return { ok: false, status };
+  });
+  await assert.rejects(generateStudy('explain', { image }), { status: 429 });
+  assert.equal(models.length, 4);
+  assert.ok(models.every(model => model === 'gemini-3.5-flash'));
+});
+
+test('an attempt timeout switches once and both attempt budgets are bounded', async t => {
+  await explainFallbackFixture(t);
+  const genuineTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const budgets = [];
+  const models = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    budgets.push(ms);
+    if (budgets.length === 1) return AbortSignal.abort(new DOMException('Timed out', 'TimeoutError'));
+    return genuineTimeout(ms);
+  });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    models.push(requestedModel(url));
+    options.signal.throwIfAborted();
+    return mockResult(explanation);
+  });
+  assert.deepEqual(await generateStudy('explain', { image }), explanation);
+  assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
+  assert.equal(budgets.length, 2);
+  assert.ok(budgets.every(ms => ms <= 30000 && ms >= 5000));
+});
+
+test('a second provider failure stops without retry loops or saving a failed result', async t => {
+  await explainFallbackFixture(t);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(requestedModel(url));
+    return { ok: false, status: 503 };
+  });
+  await assert.rejects(studySlide('explain', { image }), { status: 502 });
+  assert.deepEqual(calls, ['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
+  assert.equal((await readdir(process.env.FAHHEM_CACHE_DIR)).length, 0);
+});
+
+test('context expansion shares its original deadline rather than restarting the timer', async t => {
+  await explainFallbackFixture(t);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const budgets = [];
+  const genuineTimeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', ms => { budgets.push(ms); return genuineTimeout(ms); });
+  const models = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    models.push(requestedModel(url));
+    if (models.length === 1) {
+      now += 29000;
+      return { ok: false, status: 503 };
+    }
+    if (models.length === 2) {
+      now += 29000;
+      return mockResult({ needsMoreContext: true });
+    }
+    return mockResult(contextAnswer([2]));
+  });
+  await studySlide('explain', { image, context: contextFixture });
+  assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(budgets, [30000, 30000, 27000]);
+});

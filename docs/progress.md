@@ -50,3 +50,5 @@
 - 2026-12-28: Lecture Mode added with English Charon narration, optional fallback TTS, estimated sentence synchronization, playback controls and private cloud audio cache (migration 003). Server mock tests and Vite production build passed; live playback and Supabase deployment still need to be verified by the owner.
 
 - 2026-12-28: Refined the English lecture script prompt to avoid academic-summary style and preserve source qualifications. Existing audio cache keys automatically invalidate on the prompt change; no new database migration required.
+
+- 2026-12-28: Separated Lecture Mode loading from written explanation, added bounded explanation-only model fallback and performance logs. Fifty server tests pass, including fallback, context expansion, cancellation, deadlines and unchanged cache; Vite build confirms the separate LectureAudio chunk. Real Render/Gemini latency and browser playback need verification after deployment.
