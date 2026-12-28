@@ -62,6 +62,10 @@ async function fixture(t, { cloud = false, primaryFailure = false } = {}) {
       if (url.pathname.includes(':generateContent')) {
         calls.script++;
         assert.ok(url.pathname.includes('script-model'));
+        const instruction = body.systemInstruction.parts[0].text;
+        assert.match(instruction, /natural spoken English/);
+        assert.match(instruction, /Preserve qualifications and uncertainty/);
+        assert.match(instruction, /never add outside facts/);
         return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ sentences }) }] } }] });
       }
       assert.equal(url.pathname, '/v1beta/interactions');

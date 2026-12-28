@@ -48,3 +48,5 @@
 - 2026-12-26: إضافة دليل موحد للهجة الأردنية المحكية مع أمثلة شرح أصلية وتغذية راجعة للأسئلة، ومنع حشو التعبيرات أو تحويل المصطلحات الإنجليزية إلى تعريب غير مفيد. يلزم تقييم نبرة الرد الحقيقي على سلايدات متنوعة باستخدام Gemini.
 
 - 2026-12-28: Lecture Mode added with English Charon narration, optional fallback TTS, estimated sentence synchronization, playback controls and private cloud audio cache (migration 003). Server mock tests and Vite production build passed; live playback and Supabase deployment still need to be verified by the owner.
+
+- 2026-12-28: Refined the English lecture script prompt to avoid academic-summary style and preserve source qualifications. Existing audio cache keys automatically invalidate on the prompt change; no new database migration required.
