@@ -660,3 +660,45 @@ button.exam-option:hover { border-color: #91b8e8; }
   .mistake-answers { grid-template-columns: 1fr; }
   .mistake-heading { flex-wrap: wrap; gap: 15px; }
 }
+
+/* In-app destructive confirmation, centered in the browser's modal top layer. */
+.mistake-delete-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 26px;
+  border: 1px solid #3b4962;
+  border-radius: 18px;
+  background: #151b2a;
+  color: #eef3ff;
+  box-shadow: 0 24px 80px #0009;
+  overflow: auto;
+}
+.mistake-delete-dialog::backdrop { background: #070b16bf; backdrop-filter: blur(4px); }
+.mistake-delete-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid #a65a6e66;
+  border-radius: 13px;
+  background: #382330;
+  color: #f5adb8;
+  margin-bottom: 17px;
+}
+.mistake-delete-dialog h2 { margin: 0 0 9px; font-size: 1.3rem; letter-spacing: -.025em; }
+.mistake-delete-dialog > p { margin: 0; color: #aebbd3; font-size: .9rem; line-height: 1.65; }
+.mistake-delete-preview { margin: 18px 0 22px; padding: 13px 14px; border: 1px solid #ffffff15; border-radius: 10px; background: #101625; overflow-wrap: anywhere; }
+.mistake-delete-preview p { margin: 6px 0 0; color: #e9eef8; font-size: .87rem; line-height: 1.5; }
+.mistake-delete-dialog .mistake-delete-error { margin: 0 0 12px; color: #f5adb8; overflow-wrap: anywhere; }
+.mistake-delete-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.mistake-delete-actions .account-danger { background: #a43b51; border-color: #cf6880; color: #fff; }
+.mistake-delete-actions .account-danger:hover:not(:disabled) { background: #bb4860; }
+.mistake-delete-actions button:focus-visible { outline: 2px solid #a9cfff; outline-offset: 3px; }
+body:has(.mistake-delete-dialog[open]) { overflow: hidden; }
+@media (max-width: 480px) {
+  .mistake-delete-dialog { padding: 20px; border-radius: 15px; }
+  .mistake-delete-actions > button { flex: 1; }
+}
