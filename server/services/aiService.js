@@ -464,7 +464,7 @@ export async function generateStudy(mode, { text, image }, signal) {
   return mode === 'explain' ? validateExplanation(parsed) : validateQuestions(parsed);
 }
 
-async function requestGemini(mode, parts, instruction, schema, signal) {
+export async function requestGemini(mode, parts, instruction, schema, signal) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new StudyError(503, 'مفتاح Gemini غير مضبوط على السيرفر.');
   const model = getGeminiModel(mode);

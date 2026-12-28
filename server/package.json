@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
-    "test": "node --test tests/aiService.test.js tests/accounts.test.js tests/cloudCache.test.js"
+    "test": "node --test tests/aiService.test.js tests/accounts.test.js tests/cloudCache.test.js tests/audioService.test.js"
   },
   "dependencies": {
     "cors": "latest",
