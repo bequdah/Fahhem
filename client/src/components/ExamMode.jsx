@@ -7,7 +7,7 @@ const counts = [5, 10, 15, 20, 30];
 const difficulties = ['easy', 'medium', 'hard', 'mixed'];
 const letters = ['A', 'B', 'C', 'D'];
 
-export default function ExamMode({ open, slides, prepareImage, onClose, onReview }) {
+export default function ExamMode({ open, slides, prepareImage, onClose, onReview, onSubmitAttempts, syncNotice, onMistakeBank }) {
   const [scope, setScope] = useState('all');
   const [from, setFrom] = useState('1');
   const [to, setTo] = useState(String(slides.length));
@@ -23,6 +23,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
   const [confirm, setConfirm] = useState(false);
   const [missesOnly, setMissesOnly] = useState(true);
   const request = useRef(null);
+  const submitted = useRef(false);
   const dialog = useRef(null);
   const closeButton = useRef(null);
   const content = useRef(null);
@@ -115,6 +116,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
       if (!response.ok) throw new Error(result?.error || 'تعذر تجهيز الامتحان.');
       if (!Array.isArray(result?.questions) || result.questions.length !== count) throw new Error('لم يتم استلام امتحان صالح.');
       if (request.current !== controller) return;
+      submitted.current = false;
       setQuestions(result.questions);
       setAnswers({});
       setIndex(0);
@@ -134,7 +136,10 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
 
   function submit() {
     if (answered < questions.length && !confirm) { setConfirm(true); return; }
+    if (submitted.current) return;
+    submitted.current = true;
     setConfirm(false);
+    onSubmitAttempts?.(questions, answers);
     setPhase('results');
   }
 
@@ -202,12 +207,14 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
             <div className="exam-controls"><button type="button" className="exam-secondary" disabled={index === 0} onClick={() => { setIndex(i => i - 1); setConfirm(false); }}>Previous</button><button type="button" className="exam-secondary" disabled={index === questions.length - 1} onClick={() => { setIndex(i => i + 1); setConfirm(false); }}>Next</button><button type="button" className="exam-primary" onClick={submit}>{confirm ? 'Confirm submission' : 'Submit exam'}</button></div>
           </>}
           {phase === 'results' && <>
+            {syncNotice}
             <div className="exam-score"><div><p className="exam-muted">Your score</p><strong>{Math.round(score / questions.length * 100)}%</strong></div><div><h2>{score} / {questions.length} correct</h2><p className="exam-muted">{questions.length - score} to review · {questions.length - answered} unanswered</p></div></div>
             <h2 className="exam-section-title">Performance by slide</h2>
             <div className="exam-breakdown">{[...groups].sort((a, b) => a[0] - b[0]).map(([slide, item]) => <div className="exam-breakdown-row" key={slide}><div><button type="button" className="exam-link" onClick={() => onReview(slide)}>Slide {slide}</button><p className="exam-muted">{[...item.topics].join(' · ')}</p></div><progress value={item.correct} max={item.total} aria-label={`Slide ${slide} score`} /><strong>{item.correct}/{item.total}</strong></div>)}</div>
             <div className="exam-review-header"><h2 className="exam-section-title">Review answers</h2><label><input type="checkbox" checked={missesOnly} onChange={e => setMissesOnly(e.target.checked)} /> Mistakes only</label></div>
             {missesOnly && score === questions.length && <p className="exam-muted">No mistakes. Great work!</p>}
             {questions.map((q, i) => (!missesOnly || answers[i] !== q.correctAnswer) && <article key={i} className="exam-review"><div className="exam-review-meta"><span>Question {i + 1}</span><button type="button" className="exam-link" onClick={() => onReview(q.sourceSlide)}>Review slide {q.sourceSlide}</button></div><h3><StudyText text={q.question} /></h3><div className="exam-options">{q.options.map((option, j) => <div key={j} className={`exam-option ${j === q.correctAnswer ? 'correct' : answers[i] === j ? 'incorrect' : ''}`}><span className="exam-letter">{letters[j]}</span><span><StudyText text={option} />{j === q.correctAnswer && <small>Correct answer</small>}{answers[i] === j && <small>Your answer</small>}</span></div>)}</div>{answers[i] === undefined && <p className="exam-muted">Not answered</p>}<p className="exam-feedback" dir="rtl"><StudyText text={q.explanation} highlightEnglish /></p></article>)}
+            {onMistakeBank && <button type="button" className="exam-secondary" onClick={onMistakeBank}>Open Mistake Bank</button>}
             <button type="button" className="exam-primary" onClick={() => { setQuestions([]); setAnswers({}); setPhase('setup'); }}>New exam</button>
           </>}
         </div>

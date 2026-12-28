@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 const bucket = 'lecture-files';
-const fields = 'id,file_name,mime_type,file_size,slide_count,status,storage_path,created_at';
+const fields = 'id,file_name,mime_type,file_size,slide_count,status,storage_path,created_at,file_fingerprint';
 function fail(error, fallback) {
   if (error) throw new Error(error.message || fallback);
 }
@@ -12,9 +12,9 @@ export async function listLectures(userId) {
   return data || [];
 }
 
-export async function saveLecture(file, slideCount) {
+export async function saveLecture(file, slideCount, fingerprint) {
   const id = crypto.randomUUID();
-  const metadata = { id, file_name: file.name, mime_type: file.type, file_size: file.size, slide_count: slideCount };
+  const metadata = { id, file_name: file.name, mime_type: file.type, file_size: file.size, slide_count: slideCount, file_fingerprint: fingerprint };
   const { data: row, error } = await supabase.from('lectures').insert(metadata).select(fields).single();
   fail(error, 'Could not create lecture.');
   try {
@@ -49,4 +49,16 @@ export async function deleteLecture(lecture) {
   fail(storageError, 'Could not delete lecture file.');
   const { error } = await supabase.from('lectures').delete().eq('id', lecture.id);
   fail(error, 'Could not delete lecture entry.');
+}
+
+export async function setLectureFingerprint(lectureId, fingerprint) {
+  const { error } = await supabase.from('lectures').update({ file_fingerprint: fingerprint }).eq('id', lectureId);
+  fail(error, 'Could not link lecture.');
+}
+
+export async function findLectureByFingerprint(userId, fingerprint) {
+  const { data, error } = await supabase.from('lectures').select(fields).eq('user_id', userId)
+    .eq('file_fingerprint', fingerprint).eq('status', 'ready').limit(1);
+  fail(error, 'Could not find lecture.');
+  return data?.[0] || null;
 }

@@ -58,3 +58,5 @@
 - 2026-12-28: Slowed the Double H intro to 3.5 seconds based on live feedback; no effect on explanation latency or API usage.
 
 - 2026-12-28: Relaxed Ask Faheem's source policy to allow helpful general academic explanations and examples with explicit outside-lecture labeling. No changes to written slide explanation, audio, quiz or exam rules; no web lookup or extra model calls.
+
+- 2026-12-28: Added private Mistake Bank from account menu, lecture toolbar and exam results. Captures completed quiz answers and final exam attempts, supports review/corrected filters, source-slide navigation and question-only practice. Migration 004 must be applied before deploying the new client because lecture metadata now includes a file fingerprint. Seven client logic tests, 52 server tests and production build pass. Live Supabase RLS/RPC, cross-device sync and browser UI still require verification.

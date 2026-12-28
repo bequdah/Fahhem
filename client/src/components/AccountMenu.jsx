@@ -16,7 +16,7 @@ function Avatar({ account }) {
   </span>;
 }
 
-export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary = false, disabled = false }) {
+export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary = false, inMistakes = false, onMistakes, onHome, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
@@ -75,6 +75,8 @@ export default function AccountMenu({ account, onSignOut, onNavigate, inLibrary 
       <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={navigate}>
         <span className="profile-folder" aria-hidden="true" />{inLibrary ? 'Home' : 'My Lectures'}
       </button>
+      {onMistakes && !inMistakes && <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={() => { setOpen(false); onMistakes(); }}><span className="profile-bank-icon" aria-hidden="true">↻</span>Mistake Bank</button>}
+      {inMistakes && onHome && <button type="button" className="profile-action" disabled={disabled || signingOut} onClick={() => { setOpen(false); onHome(); }}>Home</button>}
       <button type="button" className="profile-action profile-signout" disabled={disabled || signingOut} onClick={signOut}>
         <span className="profile-exit" aria-hidden="true">↪</span>{signingOut ? 'Signing out…' : 'Sign out'}
       </button>
