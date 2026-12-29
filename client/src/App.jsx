@@ -1,4 +1,6 @@
 import { apiFetch } from './services/api';
+import { studyRequestError, displayStudyError } from './services/studyRequestError';
+import StudyRequestNotice from './components/StudyRequestNotice';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import StudyText from './components/StudyText';
@@ -457,7 +459,7 @@ function App({ account = null, onSignOut } = {}) {
       });
       const result = await response.json().catch(() => null);
       console.info(`[Fahhem] mode=${mode} status=${response.status} api_ms=${Math.round(performance.now() - preparedAt)}`);
-      if (!response.ok) throw new Error(result?.error || `تعذر إكمال الطلب (${response.status}).`);
+      if (!response.ok) throw studyRequestError(response, result, `تعذر إكمال الطلب (${response.status}).`);
       const data = mode === 'explain' ? result?.explanation : result?.questions;
       if (mode === 'explain' ? !data?.sections?.length : !Array.isArray(data) || !data.length) {
         throw new Error('لم يتم استلام نتيجة صالحة. حاول مرة ثانية.');
@@ -468,7 +470,7 @@ function App({ account = null, onSignOut } = {}) {
       if (activeRequest.current !== controller) return;
       setStudy({
         slide: slide.number, mode, status: 'error',
-        error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : error.message || 'تعذر الاتصال بالخادم.',
+        error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : displayStudyError(error, 'تعذر الاتصال بالخادم.'),
       });
     } finally {
       console.info(`[Fahhem] mode=${mode} total_ms=${Math.round(performance.now() - started)} cancelled=${controller.signal.aborted} timeout=${timedOut}`);
@@ -699,7 +701,7 @@ function App({ account = null, onSignOut } = {}) {
                   <div className="explanation-content" dir="rtl" aria-busy={study.status === 'loading'}>
                     {study.status === 'loading' && <div className="study-loading" role="status"><span className="loading-spinner" aria-hidden="true" />{study.mode === 'explain' ? 'جاري تحليل وشرح السلايد...' : 'جاري بناء أسئلة المراجعة...'}</div>}
                     {study.status === 'success' && <QuestionsBody questions={study.data} onAnswer={recordQuizAnswer} syncNotice={syncNotice} />}
-                    {study.status === 'error' && <div role="alert"><p className="error-message">{study.error}</p><button type="button" className="retry-button" onClick={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)}>حاول مرة ثانية</button></div>}
+                    {study.status === 'error' && <StudyRequestNotice error={study.error} onRetry={() => requestStudy(slides.find(slide => slide.number === study.slide), study.mode)} />}
                   </div>
                 )}
               </section>

@@ -1,4 +1,6 @@
 import { apiFetch } from '../services/api';
+import { studyRequestError, displayStudyError } from '../services/studyRequestError';
+import StudyRequestNotice from './StudyRequestNotice';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
 import WaitingArcade from './WaitingArcade';
@@ -113,7 +115,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
         body: JSON.stringify({ count, difficulty, range: { start, end }, slides: sources }),
       });
       const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || 'تعذر تجهيز الامتحان.');
+      if (!response.ok) throw studyRequestError(response, result, 'تعذر تجهيز الامتحان.');
       if (!Array.isArray(result?.questions) || result.questions.length !== count) throw new Error('لم يتم استلام امتحان صالح.');
       if (request.current !== controller) return;
       submitted.current = false;
@@ -126,7 +128,7 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
     } catch (err) {
       if (request.current !== controller) return;
       leaveGames();
-      setError(controller.signal.aborted ? controller.signal.reason?.message || 'تأخر تجهيز الامتحان.' : err.message);
+      setError(controller.signal.aborted ? controller.signal.reason?.message || 'تأخر تجهيز الامتحان.' : displayStudyError(err, 'تعذر تجهيز الامتحان.'));
       setPhase('setup');
     } finally {
       clearTimeout(timeout);
@@ -178,8 +180,8 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
               <fieldset><legend>Difficulty</legend><div className="exam-segments exam-difficulties">{difficulties.map(level => <button key={level} type="button" aria-pressed={difficulty === level} onClick={() => setDifficulty(level)}>{level}</button>)}</div></fieldset>
               {!validCount && <p className="exam-error" role="status">Choose a valid range and question count (up to 5 questions per slide).</p>}
               {validCount && sourceCount < end - start + 1 && <p className="exam-muted">For this exam, {sourceCount} slides are sampled evenly across your selected range.</p>}
-              {error && <p className="exam-error" role="alert" dir="rtl">{error}</p>}
-              <button type="button" className="exam-primary" disabled={!validCount} onClick={generate}>Start exam</button>
+              {error && <StudyRequestNotice error={error} className="exam-error" onRetry={error?.retryAt && validCount ? generate : undefined} retryLabel="Start exam" />}
+              {!error?.retryAt && <button type="button" className="exam-primary" disabled={!validCount} onClick={generate}>Start exam</button>}
             </div>
           )}
           {(phase === 'loading' || phase === 'ready') && (

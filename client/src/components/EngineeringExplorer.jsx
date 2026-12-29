@@ -3,8 +3,8 @@ import { apiFetch } from '../services/api';
 import { pathFor } from '../services/engineeringFlow';
 import './EngineeringExplorer.css';
 
-const icons = { browser:'▣', api:'›_', auth:'✓', cache:'▱', hit:'↯', gemini:'✦', save:'↓', supabase:'▱', response:'✓' };
-const names = { browser:'Student browser', api:'Express API', auth:'Supabase Auth', cache:'Cloud Cache', hit:'Saved result', gemini:'Gemini AI', save:'Save result', supabase:'Supabase', response:'Response to student' };
+const icons = { browser:'▣', api:'›_', auth:'✓', rate:'◷', quota:'◷', cache:'▱', hit:'↯', gemini:'✦', save:'↓', supabase:'▱', response:'✓' };
+const names = { browser:'Student browser', api:'Express API', auth:'Supabase Auth', rate:'Request limit', quota:'Generation quota', cache:'Cloud Cache', hit:'Saved result', gemini:'Gemini AI', save:'Save result', supabase:'Supabase', response:'Response to student' };
 
 function downloadOpenAPI(spec) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }));
@@ -32,14 +32,14 @@ function FlowMap({ flow, path, index, hit }) {
     {arrow(flow.kind === 'direct' ? 'HTTPS · Supabase SDK' : 'HTTPS / same-origin proxy')}
     {flow.kind === 'direct' ? node('supabase',flow.id === 'login' ? 'Google OAuth + PKCE' : 'Private data · Row Level Security') : <>
       {node('api',flow.path)}
-      {flow.kind !== 'health' && <>{arrow('Bearer token')}{node('auth','Verify account identity')}{arrow('Verified request')}
+      {flow.kind !== 'health' && <>{arrow('Bearer token')}{node('auth','Verify account identity')}{arrow('Verified request')}{node('rate','Per-account rolling request window')}{arrow('Allowed request')}
       {flow.kind === 'cached' ? <>
         {node('cache','Account-scoped result lookup')}
         <div className="eng-branches">
           <div className={hit?'eng-branch chosen':'eng-branch'}>{arrow('HIT',!hit)}{node('hit','Reuse without an AI call')}</div>
-          <div className={!hit?'eng-branch chosen':'eng-branch'}>{arrow('MISS',hit)}{node('gemini',flow.id === 'audio'?'Script → speech synthesis':'Generate + validate')}{arrow(null,hit)}{node('save','Attempt private cache write')}</div>
+          <div className={!hit?'eng-branch chosen':'eng-branch'}>{arrow('MISS',hit)}{node('quota','New generation only')}{arrow('Allowed',hit)}{node('gemini',flow.id === 'audio'?'Script → speech synthesis':'Generate + validate')}{arrow(null,hit)}{node('save','Attempt private cache write')}</div>
         </div>
-      </> : node('gemini','Contextual tutoring · no cache')}</>}
+      </> : <>{node('quota','Uncached generation quota')}{arrow('Allowed')}{node('gemini','Contextual tutoring · no cache')}</>}</>}
     </>}
     {arrow('Return result')}
     {node('response',flow.output)}
@@ -79,7 +79,7 @@ export default function EngineeringExplorer({ onBack }) {
   function reset() { setRunning(false); setIndex(-1); }
   function choose(id) { reset(); setSelected(id); setShowContract(false); }
   function play() { if (running) { setRunning(false); return; } if (finished || index < 0) setIndex(0); setRunning(true); }
-  const steps = { browser:'The student starts the request in the Fahhem interface.',api:'Express receives the request through the API.',auth:'The backend verifies the session with Supabase.',cache:hit?'A validated saved result is found for the account.':'The requested result is not available in the cache.',hit:'The result is reused. No Gemini request is needed.',gemini:flow?.generation,save:'After validation, the server attempts to save the result in the private cache.',supabase:flow?.generation,response:'The result is returned to the student interface.' };
+  const steps = { browser:'The student starts the request in the Fahhem interface.',api:'Express receives the request through the API.',auth:'The backend verifies the session with Supabase.',rate:'The API checks the per-account request rate, including cached requests.',quota:'Only a new AI generation consumes this feature’s rolling quota; over-limit requests return 429 with Retry-After.',cache:hit?'A validated saved result is found for the account.':'The requested result is not available in the cache.',hit:'The result is reused. No Gemini request is needed.',gemini:flow?.generation,save:'After validation, the server attempts to save the result in the private cache.',supabase:flow?.generation,response:'The result is returned to the student interface.' };
   const operation = flow && /^(GET|POST) (\/api\/\S+)$/.exec(flow.path);
   const contract = operation && data.openapi.paths[operation[2]]?.[operation[1].toLowerCase()];
   return <main className="engineering-page">

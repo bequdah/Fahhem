@@ -12,9 +12,9 @@ const bool = { type: 'boolean' };
 const context = array(ref('ContextSlide'), 0, 4);
 const errors = Object.fromEntries(Object.entries({
   400: 'Invalid input', 401: 'Missing or invalid session', 413: 'JSON body exceeds 15 MB',
-  429: 'Provider rate limit', 500: 'Unexpected server error', 502: 'Invalid or unavailable AI response',
+  429: 'Fahhem account rate limit or provider rate limit', 500: 'Unexpected server error', 502: 'Invalid or unavailable AI response',
   503: 'Account verification or AI configuration unavailable', 504: 'Upstream timeout',
-}).map(([status, description]) => [status, { description, content: json(ref('Error')) }]));
+}).map(([status, description]) => [status, { description, content: json(ref('Error')), ...(status === '429' ? { headers: { 'Retry-After': { description: 'Seconds until a Fahhem-limited request can be retried; absent for provider limits.', schema: { type: 'integer', minimum: 1 } } } } : {}) }]));
 function study(summary, description, request, response, cached = true) {
   return { post: {
     tags: ['Study'], summary, description, requestBody: { required: true, content: json(request) },
@@ -24,7 +24,7 @@ function study(summary, description, request, response, cached = true) {
 }
 export const openapi = {
   openapi: '3.0.3',
-  info: { title: 'Fahhem API', version: '0.1.0', description: 'Express study API. Bearer authentication is required in authenticated deployments. Local guest preview is intentionally limited to local use. Lecture library and mistake records use Supabase directly and are not Express endpoints.' },
+  info: { title: 'Fahhem API', version: '0.1.0', description: 'Express study API. Bearer authentication is required in authenticated deployments. Study routes enforce rolling per-account request and generation limits; cache hits and coalesced requests do not consume generation quota. Local guest preview is intentionally limited to local use. Lecture library and mistake records use Supabase directly and are not Express endpoints.' },
   servers: [{ url: 'https://fahhem-api.onrender.com', description: 'Hosted API' }, { url: 'http://localhost:8080', description: 'Docker Compose (default port)' }, { url: 'http://localhost:3000', description: 'Local Express development' }],
   security: [{ bearerAuth: [] }],
   tags: [{ name: 'Health' }, { name: 'Study' }, { name: 'Owner' }],
@@ -41,7 +41,7 @@ export const openapi = {
   components: {
     securitySchemes: { bearerAuth: { type:'http', scheme:'bearer', bearerFormat:'JWT', description:'Supabase access token; never a service secret.' } },
     schemas: {
-      Error:object({error:string}),
+      Error:object({error:string,code:{type:'string',enum:['FAHHEM_RATE_LIMIT']},retryAfterSeconds:{type:'integer',minimum:1}},['error']),
       ContextSlide:object({offset,image,text:string},['offset','image']),
       Explanation:object({title:string,overview:string,sections:array(object({heading:string,bullets:array(object({english:string,explanation:string,contextOffsets:array(offset,0,4)},['english','explanation']),1)}),1)}),
       Question:object({question:string,options:array(string,4,4),correctAnswer:{type:'integer',minimum:0,maximum:3},explanation:string}),

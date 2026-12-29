@@ -702,3 +702,15 @@ body:has(.mistake-delete-dialog[open]) { overflow: hidden; }
   .mistake-delete-dialog { padding: 20px; border-radius: 15px; }
   .mistake-delete-actions > button { flex: 1; }
 }
+
+/* A rate limit is a temporary study pause, not a generic failure. */
+.rate-limit-notice {
+  margin: 12px 0; padding: 16px; border: 1px solid #8b71453d;
+  background: #211e29; color: #ebedf6; border-radius: 12px; text-align: right;
+}
+.rate-limit-heading { display: flex; align-items: center; gap: 10px; color: #efc881; }
+.rate-limit-clock { font-size: 27px; line-height: 1; }
+.rate-limit-notice p { margin: 10px 0; line-height: 1.8; font-size: .95rem; }
+.rate-limit-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rate-limit-footer span { font-size: .85rem; color: #c5cadb; font-variant-numeric: tabular-nums; }
+.rate-limit-footer button:disabled { opacity: .45; cursor: not-allowed; }
