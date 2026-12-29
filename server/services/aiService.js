@@ -357,7 +357,7 @@ function validateAskAnswer(value, offsets) {
   return { answer, contextOffsets: [...value.contextOffsets].sort((a, b) => a - b), usesOutsideKnowledge: value.usesOutsideKnowledge };
 }
 
-export async function askSlide(input, signal) {
+export async function askSlide(input, signal, beforeGenerate) {
   signal?.throwIfAborted();
   if (typeof input?.question !== 'string' || !input.question.trim() || input.question.trim().length > MAX_ASK_LENGTH) {
     throw new StudyError(400, 'اكتب سؤالًا لا يتجاوز 1000 حرف.');
@@ -399,6 +399,8 @@ export async function askSlide(input, signal) {
     return validateAskAnswer(result, neighbors.map(item => item.offset));
   }
 
+  requestSignal.throwIfAborted();
+  beforeGenerate?.();
   try {
     const first = await pass(initial, canExpand);
     if (first !== null) return first;
@@ -440,7 +442,7 @@ function validateExam(value, count, allowed) {
   });
 }
 
-export async function buildExam(input, signal, ownerId) {
+export async function buildExam(input, signal, ownerId, beforeGenerate) {
   const { count, difficulty, range, slides } = input;
   const { start, end } = range || {};
   const valid = Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 1 && end >= start &&
@@ -462,7 +464,7 @@ export async function buildExam(input, signal, ownerId) {
       .update(parts[0].inline_data.mime_type).update(Buffer.from(parts[0].inline_data.data, 'base64')).digest('hex') })),
   })).digest('hex');
   return getOrCreateStudy({
-    key, ownerId, mode: 'exam', signal, validate: data => validateExam(data, count, allowed),
+    key, ownerId, mode: 'exam', signal, beforeGenerate, validate: data => validateExam(data, count, allowed),
     generate: async upstream => {
       const questions = [];
       const batches = Math.ceil(count / 5);
@@ -483,7 +485,7 @@ export async function buildExam(input, signal, ownerId) {
   });
 }
 
-export async function studySlide(mode, input, signal, ownerId) {
+export async function studySlide(mode, input, signal, ownerId, beforeGenerate) {
   const parts = slideParts(input.text, input.image);
   const context = mode === 'explain' ? normalizeContext(input.context) : [];
   const contextual = context.length > 0;
@@ -494,7 +496,7 @@ export async function studySlide(mode, input, signal, ownerId) {
   const validate = contextual ? data => validateContextExplanation(data, context.map(item => item.offset))
     : mode === 'explain' ? validateExplanation : data => validateQuestions({ questions: data });
   return getOrCreateStudy({
-    key, ownerId, mode, validate, signal,
+    key, ownerId, mode, validate, signal, beforeGenerate,
     generate: upstreamSignal => contextual ? generateContextExplanation(parts, context, upstreamSignal)
       : generateStudy(mode, input, upstreamSignal),
   });

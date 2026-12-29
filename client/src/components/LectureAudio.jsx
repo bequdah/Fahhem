@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../services/api';
+import { studyRequestError, displayStudyError } from '../services/studyRequestError';
+import StudyRequestNotice from './StudyRequestNotice';
 
 const formatTime = seconds => {
   const n = Math.max(0, Math.floor(seconds || 0));
@@ -48,7 +50,7 @@ export default function LectureAudio({ active, explanation }) {
         body: JSON.stringify({ explanation }), signal: controller.signal,
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || 'تعذّر توليد الصوت. حاول مرة ثانية.');
+      if (!response.ok) throw studyRequestError(response, data, 'تعذّر توليد الصوت. حاول مرة ثانية.');
       const recording = data?.audio;
       if (!Array.isArray(recording?.sentences) || !recording.sentences.length ||
           !Array.isArray(recording.starts) || recording.starts.length !== recording.sentences.length ||
@@ -62,7 +64,7 @@ export default function LectureAudio({ active, explanation }) {
       setStatus('ready');
     } catch (err) {
       if (request.current !== controller) return;
-      setError(controller.signal.aborted ? 'تأخر توليد الصوت. جرّب مرة ثانية.' : err.message);
+      setError(controller.signal.aborted ? 'تأخر توليد الصوت. جرّب مرة ثانية.' : displayStudyError(err, 'تعذر توليد الصوت.'));
       setStatus('error');
     } finally {
       window.clearTimeout(timer);
@@ -100,8 +102,7 @@ export default function LectureAudio({ active, explanation }) {
         <p>ممكن يوخذ شوي أول مرة، وبعدها بنحفظه إلك.</p>
       </div>}
       {status === 'error' && <div className="lecture-audio-state" role="alert" dir="rtl">
-        <p className="error-message">{error}</p>
-        <button className="retry-button" type="button" onClick={generate}>حاول مرة ثانية</button>
+        <StudyRequestNotice error={error} onRetry={generate} />
       </div>}
       {result && <>
         <audio ref={audio} src={result.src} preload="metadata"

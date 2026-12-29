@@ -138,14 +138,14 @@ async function synthesize(model, voice, sentences, signal) {
   }
 }
 
-export async function buildAudio(input, signal, ownerId) {
+export async function buildAudio(input, signal, ownerId, beforeGenerate) {
   if (!input.explanation || JSON.stringify(input.explanation).length > 60000) throw new StudyError(400, 'الشرح غير صالح لتوليد الصوت.');
   const explanation = validateExplanation(input.explanation);
   const model = process.env.GEMINI_TTS_MODEL?.trim() || PRIMARY;
   const fallback = process.env.GEMINI_TTS_FALLBACK_MODEL?.trim() || FALLBACK;
   const voice = process.env.GEMINI_TTS_VOICE?.trim() || 'Charon';
   const key = createHash('sha256').update(JSON.stringify({ version: 1, explanation, model, fallback, voice, instruction, scriptModel: getGeminiModel('ask') })).digest('hex');
-  return getOrCreateStudy({ key, ownerId, mode: 'audio', signal,
+  return getOrCreateStudy({ key, ownerId, mode: 'audio', signal, beforeGenerate,
     validate: value => {
       const valid = validateAudio(value);
       if (!valid) throw invalid();

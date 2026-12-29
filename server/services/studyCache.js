@@ -94,7 +94,7 @@ function waitFor(entry, id, signal) {
   });
 }
 
-export async function getOrCreateStudy({ key, ownerId, mode, validate, generate, signal }) {
+export async function getOrCreateStudy({ key, ownerId, mode, validate, generate, signal, beforeGenerate }) {
   // Only verified server-side identities scope the cache; guest keys stay unchanged.
   if (ownerId) key = createHash('sha256').update(JSON.stringify([ownerId, key])).digest('hex');
   signal?.throwIfAborted();
@@ -118,6 +118,8 @@ export async function getOrCreateStudy({ key, ownerId, mode, validate, generate,
 
   let entry = pending.get(id);
   const cache = entry ? 'COALESCED' : 'MISS';
+  // Synchronous reservation only for a new generation, not hits or joiners.
+  if (!entry) beforeGenerate?.();
   console.log(`[${label} ${cache}] ${mode} ${key.slice(0, 12)}`);
 
   if (!entry) {

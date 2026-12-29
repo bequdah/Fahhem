@@ -1,4 +1,6 @@
 import { apiFetch } from '../services/api';
+import { studyRequestError, displayStudyError } from '../services/studyRequestError';
+import StudyRequestNotice from './StudyRequestNotice';
 import { useEffect, useRef, useState } from 'react';
 import StudyText from './StudyText';
 
@@ -74,7 +76,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
         signal: controller.signal,
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || 'تعذر إكمال السؤال. حاول مرة ثانية.');
+      if (!response.ok) throw studyRequestError(response, data, 'تعذر إكمال السؤال. حاول مرة ثانية.');
       if (typeof data?.answer !== 'string' || !data.answer.trim() || !Array.isArray(data.contextOffsets)) {
         throw new Error('لم يتم استلام إجابة صالحة. حاول مرة ثانية.');
       }
@@ -84,7 +86,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
       if (active.current !== controller) return;
       setTurns([...previous, {
         question: cleaned, status: 'error',
-        error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : error.message || 'تعذر الاتصال بالخادم.',
+        error: timedOut ? 'تأخر الرد. جرّب مرة ثانية.' : displayStudyError(error, 'تعذر الاتصال بالخادم.'),
       }]);
     } finally {
       window.clearTimeout(timeout);
@@ -125,10 +127,7 @@ export default function AskFahhem({ source, explanation, slideNumber, children }
                     </>
                   )}
                   {turn.status === 'error' && (
-                    <div role="alert">
-                      <p className="error-message">{turn.error}</p>
-                      {index === turns.length - 1 && <button type="button" className="retry-button" onClick={() => send(turn.question, true)}>حاول مرة ثانية</button>}
-                    </div>
+                    <StudyRequestNotice error={turn.error} onRetry={index === turns.length - 1 ? () => send(turn.question, true) : undefined} />
                   )}
                 </div>
               </article>
