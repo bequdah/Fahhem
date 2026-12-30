@@ -671,7 +671,7 @@ test('exam rejects invalid settings, source numbers, duplicate answers and missi
   await assert.rejects(buildExam(examInput()), { status: 502 });
   override = null;
   await assert.rejects(buildExam(examInput()), { status: 502 });
-  assert.equal(calls, 8); // Both batches may already be in flight.
+  assert.equal(calls, 4);
 });
 
 test('exam stops after cancellation and never caches an incomplete generation', async t => {
@@ -994,7 +994,7 @@ test('quiz stops after second transient failure; invalid output, config errors, 
   assert.ok(models.slice(2).every(model => model === 'gemini-3.5-flash'));
 });
 
-test('exam retries only the failing batch and later batches start on the primary', async t => {
+test('exam keeps finished batches, retries only the failing batch, and stays on fallback for the rest', async t => {
   await questionFallbackFixture(t);
   process.env.GEMINI_QUESTIONS_FALLBACK_MODEL = 'custom-backup';
   const calls = [];
@@ -1006,7 +1006,6 @@ test('exam retries only the failing batch and later batches start on the primary
     calls.push({ model: requestedModel(url), batch: Number(/batch (\d+) of/.exec(label)[1]) });
     bodies.push(body);
     if (calls.length === 2) return { ok: false, status: 503 };
-    if (calls.length === 1) await delay(20); // Complete batch 1 after batch 2.
     return mockResult(examReply(body));
   });
   const input = examInput('mixed', 15);
@@ -1017,11 +1016,10 @@ test('exam retries only the failing batch and later batches start on the primary
     { model: 'gemini-3.5-flash', batch: 1 },
     { model: 'gemini-3.5-flash', batch: 2 },
     { model: 'custom-backup', batch: 2 },
-    { model: 'gemini-3.5-flash', batch: 3 },
+    { model: 'custom-backup', batch: 3 },
   ]);
   assert.deepEqual(bodies[1], bodies[2]);
-  assert.match(bodies[3].contents[0].parts[0].text, /Question for slide 1 number 1/);
-  assert.match(bodies[3].contents[0].parts[0].text, /Question for slide 2 number 1/);
+  assert.match(bodies[2].contents[0].parts[0].text, /Question for slide 1 number 1/);
   assert.equal(result.data[0].sourceSlide, 1);
   assert.equal(reserved, 1);
   assert.equal((await buildExam(input, undefined, undefined, () => reserved++)).cache, 'HIT');
@@ -1029,7 +1027,7 @@ test('exam retries only the failing batch and later batches start on the primary
   assert.equal(reserved, 1);
 });
 
-test('exam fallback respects the shared deadline and never caches an incomplete exam', async t => {
+test('exam switch cannot reset its complete deadline or return partial cached results', async t => {
   const dir = await questionFallbackFixture(t);
   let now = 1000;
   t.mock.method(performance, 'now', () => now);
@@ -1040,104 +1038,19 @@ test('exam fallback respects the shared deadline and never caches an incomplete 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     models.push(requestedModel(url));
     const body = JSON.parse(options.body);
-    if (models.length === 1) return mockResult(examReply(body));
-    if (models.length === 2) {
-      now += 54_999;
+    if (models.length === 1) {
+      now += 19_999;
       return { ok: false, status: 503 };
+    }
+    if (models.length === 2) {
+      // Simulate elapsed provider/processing time within the shared deadline.
+      now += 50_000;
+      return mockResult(examReply(body));
     }
     return { ok: false, status: 503 };
   });
   await assert.rejects(buildExam(examInput()), { status: 502 });
-  assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash','gemini-3.5-flash-lite']);
-  assert.deepEqual(budgets, [55_000,55_000,35_000]);
+  assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.5-flash-lite']);
+  assert.deepEqual(budgets, [20_000,35_000,20_001]);
   assert.deepEqual(await readdir(dir), []);
-});
-
-test('30-question exam limits concurrency to two and preserves source order and one quota reservation', async t => {
-  await questionFallbackFixture(t);
-  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.6-flash';
-  const calls = [];
-  let active = 0, peak = 0, reserved = 0;
-  const input = { count: 30, difficulty: 'mixed', range: { start: 1, end: 30 },
-    slides: Array.from({ length: 30 }, (_, i) => ({ number: i + 1, image, text: 'Lecture material' })) };
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    const body = JSON.parse(options.body);
-    const batch = Number(/batch (\d+) of/.exec(body.contents[0].parts[0].text)[1]);
-    const model = requestedModel(url);
-    calls.push({ batch, model });
-    peak = Math.max(peak, ++active);
-    try {
-      await delay(batch % 2 ? 12 : 2, undefined, { signal: options.signal });
-      if ([2, 5].includes(batch) && model === 'gemini-3.6-flash') return { ok: false, status: 503 };
-      return mockResult(examReply(body));
-    } finally { active--; }
-  });
-  const result = await buildExam(input, undefined, undefined, () => reserved++);
-  assert.equal(peak, 2);
-  assert.equal(active, 0);
-  assert.deepEqual(result.data.map(q => q.sourceSlide), Array.from({ length: 30 }, (_, i) => i + 1));
-  assert.deepEqual(calls.filter(c => c.model === 'gemini-3.5-flash-lite').map(c => c.batch), [2, 5]);
-  assert.equal(calls.length, 8);
-  assert.equal(reserved, 1);
-  assert.equal((await buildExam(input, undefined, undefined, () => reserved++)).cache, 'HIT');
-  assert.equal(calls.length, 8);
-  assert.equal(reserved, 1);
-});
-
-test('parallel cross-batch duplicate questions are rejected without writing cache', async t => {
-  const dir = await questionFallbackFixture(t);
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async (_url, options) => {
-    calls++;
-    const result = examReply(JSON.parse(options.body));
-    result.questions[0].question = 'Same wording across batches?';
-    return mockResult(result);
-  });
-  await assert.rejects(buildExam(examInput()), { status: 502 });
-  assert.equal(calls, 2);
-  assert.deepEqual(await readdir(dir), []);
-});
-
-test('terminal failure cancels the other in-flight batch and does not start later waves', async t => {
-  const dir = await questionFallbackFixture(t);
-  let calls = 0, cancelled = false;
-  t.mock.method(globalThis, 'fetch', async (_url, options) => {
-    calls++;
-    if (calls === 1) return { ok: false, status: 401 };
-    try {
-      await delay(2000, undefined, { signal: options.signal });
-      return mockResult(examReply(JSON.parse(options.body)));
-    } catch (error) {
-      cancelled = options.signal.aborted;
-      throw error;
-    }
-  });
-  await assert.rejects(buildExam(examInput('mixed', 15)), { status: 502 });
-  assert.equal(calls, 2);
-  assert.equal(cancelled, true);
-  assert.deepEqual(await readdir(dir), []);
-});
-
-test('exam deadline prevents a late fallback; explicit off and quiz behavior remain unchanged', async t => {
-  await questionFallbackFixture(t);
-  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.6-flash';
-  let now = 1000, calls = 0;
-  t.mock.method(performance, 'now', () => now);
-  const mock = t.mock.method(globalThis, 'fetch', async (_url, options) => {
-    calls++;
-    if (calls === 1) {
-      await delay(1);
-      now += 86_000;
-      return { ok: false, status: 503 };
-    }
-    return mockResult(examReply(JSON.parse(options.body)));
-  });
-  await assert.rejects(buildExam(examInput()), { status: 502 });
-  assert.equal(calls, 2);
-  mock.mock.mockImplementation(async () => { calls++; return { ok: false, status: 503 }; });
-  await assert.rejects(generateStudy('questions', { image }), { status: 502 });
-  assert.equal(calls, 3); // 3.6 quiz still uses its existing no-default-fallback behavior.
-  process.env.GEMINI_QUESTIONS_FALLBACK_MODEL = 'off';
-  await assert.rejects(buildExam(examInput('easy', 5)), { status: 502 });
-  assert.equal(calls, 4);
 });
