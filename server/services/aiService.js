@@ -63,6 +63,8 @@ function explanationRunner(signal, contextual = false) {
 const QUESTION_PRIMARY_MS = 20_000;
 const QUESTION_FALLBACK_MS = 35_000;
 const QUESTION_MIN_REMAINING_MS = 5_000;
+// Chapter exam batches can contain ten source images and take longer than a quiz.
+const EXAM_ATTEMPT_MS = 120_000;
 
 function questionsFallback(primary) {
   const configured = process.env.GEMINI_QUESTIONS_FALLBACK_MODEL?.trim();
@@ -80,9 +82,12 @@ function questionsFallback(primary) {
 function questionRunner(mode, signal, batches = 1) {
   const primary = getGeminiModel(mode);
   const fallback = questionsFallback(primary);
-  const deadline = performance.now() + (fallback
-    ? QUESTION_PRIMARY_MS + batches * QUESTION_FALLBACK_MS
-    : batches * TIMEOUT_MS);
+  const exam = mode === 'exam';
+  // For sequential exams, reserve one extra attempt only when fallback is enabled.
+  // At most six batches plus one retry => 840 seconds of provider time.
+  const deadline = performance.now() + (exam
+    ? (batches + (fallback ? 1 : 0)) * EXAM_ATTEMPT_MS
+    : fallback ? QUESTION_PRIMARY_MS + batches * QUESTION_FALLBACK_MS : batches * TIMEOUT_MS);
   let model = primary;
   let switched = false;
 
@@ -90,7 +95,8 @@ function questionRunner(mode, signal, batches = 1) {
     signal?.throwIfAborted();
     const remaining = Math.floor(deadline - performance.now());
     if (remaining < QUESTION_MIN_REMAINING_MS) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
-    const allowance = !fallback ? TIMEOUT_MS : switched ? QUESTION_FALLBACK_MS : QUESTION_PRIMARY_MS;
+    const allowance = exam ? EXAM_ATTEMPT_MS
+      : !fallback ? TIMEOUT_MS : switched ? QUESTION_FALLBACK_MS : QUESTION_PRIMARY_MS;
     return requestGemini(mode, parts, instruction, schema, signal, {
       model, timeoutMs: Math.min(remaining, allowance),
     });

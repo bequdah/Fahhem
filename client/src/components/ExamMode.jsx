@@ -93,7 +93,9 @@ export default function ExamMode({ open, slides, prepareImage, onClose, onReview
     if (!validCount || request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    const timeout = setTimeout(() => controller.abort(new Error('تأخر تجهيز الامتحان. جرّب مرة ثانية.')), 360000);
+    // 120 s per five-question batch + one possible fallback + 60 s for preparation/network.
+    const examBudgetMs = (Math.ceil(count / 5) + 1) * 120000 + 60000;
+    const timeout = setTimeout(() => controller.abort(new Error('تأخر تجهيز الامتحان. جرّب مرة ثانية.')), examBudgetMs);
     setError('');
     leaveGames();
     setPhase('loading');
