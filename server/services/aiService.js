@@ -10,7 +10,7 @@ const MODEL_ENV = {
 };
 
 // A missing task-specific setting falls back to the existing shared model.
-// Only the explanation-specific runner below can switch to a fallback model.
+// Explanation and question runners can switch to their independently configured fallback models.
 export function getGeminiModel(mode) {
   return (MODEL_ENV[mode] && process.env[MODEL_ENV[mode]]?.trim()) ||
     process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
@@ -49,11 +49,63 @@ function explanationRunner(signal, contextual = false) {
       return await attempt(parts, instruction, schema);
     } catch (error) {
       signal?.throwIfAborted();
-      if (!fallback || switched || !error.retryableExplanation ||
+      if (!fallback || switched || !error.retryableProvider ||
           deadline - performance.now() < EXPLAIN_MIN_REMAINING_MS) throw error;
       switched = true;
       model = fallback;
       console.warn(`[gemini] mode=explain fallback=${fallback} from=${primary} reason=${error.upstreamStatus || error.status} remaining_ms=${Math.floor(deadline - performance.now())}`);
+      return attempt(parts, instruction, schema);
+    }
+  };
+}
+
+
+const QUESTION_PRIMARY_MS = 20_000;
+const QUESTION_FALLBACK_MS = 35_000;
+const QUESTION_MIN_REMAINING_MS = 5_000;
+
+function questionsFallback(primary) {
+  const configured = process.env.GEMINI_QUESTIONS_FALLBACK_MODEL?.trim();
+  const defaults = {
+    'gemini-3.5-flash': 'gemini-3.5-flash-lite',
+    'gemini-3.5-flash-lite': 'gemini-3.5-flash',
+    'gemini-3.1-flash-lite': 'gemini-3.5-flash-lite',
+  };
+  const fallback = configured || (Object.hasOwn(defaults, primary) ? defaults[primary] : null);
+  return fallback && fallback !== primary && fallback.toLowerCase() !== 'off' ? fallback : null;
+}
+
+// A quiz or whole exam gets one switch, with one shared deadline. Successful
+// exam batches stay in the caller's array and subsequent batches use the fallback.
+function questionRunner(mode, signal, batches = 1) {
+  const primary = getGeminiModel(mode);
+  const fallback = questionsFallback(primary);
+  const deadline = performance.now() + (fallback
+    ? QUESTION_PRIMARY_MS + batches * QUESTION_FALLBACK_MS
+    : batches * TIMEOUT_MS);
+  let model = primary;
+  let switched = false;
+
+  const attempt = (parts, instruction, schema) => {
+    signal?.throwIfAborted();
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining < QUESTION_MIN_REMAINING_MS) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
+    const allowance = !fallback ? TIMEOUT_MS : switched ? QUESTION_FALLBACK_MS : QUESTION_PRIMARY_MS;
+    return requestGemini(mode, parts, instruction, schema, signal, {
+      model, timeoutMs: Math.min(remaining, allowance),
+    });
+  };
+
+  return async (parts, instruction, schema) => {
+    try {
+      return await attempt(parts, instruction, schema);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!fallback || switched || !error.retryableProvider ||
+          deadline - performance.now() < QUESTION_MIN_REMAINING_MS) throw error;
+      switched = true;
+      model = fallback;
+      console.warn(`[gemini] mode=${mode} fallback=${fallback} from=${primary} reason=${error.upstreamStatus || error.status} remaining_ms=${Math.floor(deadline - performance.now())}`);
       return attempt(parts, instruction, schema);
     }
   };
@@ -468,6 +520,7 @@ export async function buildExam(input, signal, ownerId, beforeGenerate) {
     generate: async upstream => {
       const questions = [];
       const batches = Math.ceil(count / 5);
+      const generateBatch = questionRunner('exam', upstream, batches);
       for (let i = 0; i < batches; i++) {
         upstream.throwIfAborted();
         const group = sources.slice(Math.floor(i * sources.length / batches), Math.floor((i + 1) * sources.length / batches));
@@ -477,7 +530,7 @@ export async function buildExam(input, signal, ownerId, beforeGenerate) {
           ...group.flatMap(s => [{ text: `SOURCE SLIDE ${s.number}` }, ...s.parts]),
         ];
         const schema = object({ questions: array(examQuestion, size, size) });
-        const result = await requestGemini('exam', parts, examInstruction, schema, upstream);
+        const result = await generateBatch(parts, examInstruction, schema);
         questions.push(...validateExam(result?.questions, size, new Set(group.map(s => s.number))));
       }
       return questions;
@@ -506,7 +559,7 @@ export async function generateStudy(mode, { text, image }, signal) {
   const parts = slideParts(text, image);
   const parsed = mode === 'explain'
     ? await explanationRunner(signal)(parts, systemInstructionFor(mode), schemas[mode])
-    : await requestGemini(mode, parts, systemInstructionFor(mode), schemas[mode], signal);
+    : await questionRunner(mode, signal)(parts, systemInstructionFor(mode), schemas[mode]);
   return mode === 'explain' ? validateExplanation(parsed) : validateQuestions(parsed);
 }
 
@@ -546,7 +599,7 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
           ? new StudyError(502, 'تعذر تشغيل Gemini. تحقق من إعدادات المفتاح والنموذج على السيرفر.')
           : new StudyError(502, 'خدمة Gemini غير متاحة حاليًا. حاول مرة ثانية.');
       error.upstreamStatus = response.status;
-      error.retryableExplanation = [429, 500, 502, 503, 504].includes(response.status);
+      error.retryableProvider = [429, 500, 502, 503, 504].includes(response.status);
       throw error;
     }
     result = await response.json();
@@ -560,7 +613,7 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
     if (timeout.aborted) {
       console.warn(`[gemini] timeout mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started}`);
       const failure = new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
-      failure.retryableExplanation = true;
+      failure.retryableProvider = true;
       throw failure;
     }
     console.warn(`[gemini] connection_error mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started}`);
