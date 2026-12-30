@@ -64,19 +64,18 @@ const QUESTION_PRIMARY_MS = 20_000;
 const QUESTION_FALLBACK_MS = 35_000;
 const QUESTION_MIN_REMAINING_MS = 5_000;
 
-function questionsFallback(primary) {
+function questionsFallback(primary, defaultFallback = null) {
   const configured = process.env.GEMINI_QUESTIONS_FALLBACK_MODEL?.trim();
   const defaults = {
     'gemini-3.5-flash': 'gemini-3.5-flash-lite',
     'gemini-3.5-flash-lite': 'gemini-3.5-flash',
     'gemini-3.1-flash-lite': 'gemini-3.5-flash-lite',
   };
-  const fallback = configured || (Object.hasOwn(defaults, primary) ? defaults[primary] : null);
+  const fallback = configured || (Object.hasOwn(defaults, primary) ? defaults[primary] : defaultFallback);
   return fallback && fallback !== primary && fallback.toLowerCase() !== 'off' ? fallback : null;
 }
 
-// A quiz or whole exam gets one switch, with one shared deadline. Successful
-// exam batches stay in the caller's array and subsequent batches use the fallback.
+// Quiz generation keeps its existing single switch and deadline.
 function questionRunner(mode, signal, batches = 1) {
   const primary = getGeminiModel(mode);
   const fallback = questionsFallback(primary);
@@ -107,6 +106,40 @@ function questionRunner(mode, signal, batches = 1) {
       model = fallback;
       console.warn(`[gemini] mode=${mode} fallback=${fallback} from=${primary} reason=${error.upstreamStatus || error.status} remaining_ms=${Math.floor(deadline - performance.now())}`);
       return attempt(parts, instruction, schema);
+    }
+  };
+}
+
+
+// Exam and quiz retain the same model environment variables. A slow exam batch
+// needs a larger primary budget than a single-slide quiz; each batch can recover
+// independently without changing another batch's chosen model.
+const EXAM_CONCURRENCY = 2;
+const EXAM_PRIMARY_MS = TIMEOUT_MS;
+const EXAM_FALLBACK_MS = QUESTION_FALLBACK_MS;
+
+function examBatchRunner(signal, batches) {
+  const primary = getGeminiModel('exam');
+  const fallback = questionsFallback(primary, primary === 'gemini-3.6-flash' ? 'gemini-3.5-flash-lite' : null);
+  const waves = Math.ceil(batches / EXAM_CONCURRENCY);
+  const deadline = performance.now() + waves * (EXAM_PRIMARY_MS + (fallback ? EXAM_FALLBACK_MS : 0));
+  return async (parts, instruction, schema, batch) => {
+    const attempt = (model, allowance) => {
+      signal.throwIfAborted();
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining < QUESTION_MIN_REMAINING_MS) throw new StudyError(504, 'تأخر رد Gemini. حاول مرة ثانية.');
+      return requestGemini('exam', parts, instruction, schema, signal, {
+        model, batch, timeoutMs: Math.min(remaining, allowance),
+      });
+    };
+    try {
+      return await attempt(primary, EXAM_PRIMARY_MS);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!fallback || !error.retryableProvider ||
+          deadline - performance.now() < QUESTION_MIN_REMAINING_MS) throw error;
+      console.warn(`[gemini] mode=exam batch=${batch} fallback=${fallback} from=${primary} reason=${error.upstreamStatus || error.status} remaining_ms=${Math.floor(deadline - performance.now())}`);
+      return attempt(fallback, EXAM_FALLBACK_MS);
     }
   };
 }
@@ -520,18 +553,36 @@ export async function buildExam(input, signal, ownerId, beforeGenerate) {
     generate: async upstream => {
       const questions = [];
       const batches = Math.ceil(count / 5);
-      const generateBatch = questionRunner('exam', upstream, batches);
-      for (let i = 0; i < batches; i++) {
-        upstream.throwIfAborted();
+      const stop = new AbortController();
+      const signal = AbortSignal.any([upstream, stop.signal]);
+      const generateBatch = examBatchRunner(signal, batches);
+      const runBatch = async (i, earlier) => {
+        signal.throwIfAborted();
         const group = sources.slice(Math.floor(i * sources.length / batches), Math.floor((i + 1) * sources.length / batches));
         const size = Math.floor((i + 1) * count / batches) - Math.floor(i * count / batches);
         const parts = [
-          { text: `Generate exactly ${size} questions. Difficulty: ${difficulty}. This is batch ${i + 1} of ${batches}. Source slides: ${group.map(s => s.number).join(', ')}. Avoid duplicating these earlier questions: ${JSON.stringify(questions.map(q => q.question))}` },
+          { text: `Generate exactly ${size} questions. Difficulty: ${difficulty}. This is batch ${i + 1} of ${batches}. Source slides: ${group.map(s => s.number).join(', ')}. Avoid duplicating these earlier questions: ${JSON.stringify(earlier)}` },
           ...group.flatMap(s => [{ text: `SOURCE SLIDE ${s.number}` }, ...s.parts]),
         ];
         const schema = object({ questions: array(examQuestion, size, size) });
-        const result = await generateBatch(parts, examInstruction, schema);
-        questions.push(...validateExam(result?.questions, size, new Set(group.map(s => s.number))));
+        const result = await generateBatch(parts, examInstruction, schema, i + 1);
+        signal.throwIfAborted();
+        return validateExam(result?.questions, size, new Set(group.map(s => s.number)));
+      };
+      // Process two disjoint source groups per wave. Keep original batch order
+      // regardless of completion order; the final cache validator also rejects
+      // exact duplicate questions across concurrently generated groups.
+      for (let start = 0; start < batches; start += EXAM_CONCURRENCY) {
+        signal.throwIfAborted();
+        const earlier = questions.map(q => q.question);
+        const wave = Array.from({ length: Math.min(EXAM_CONCURRENCY, batches - start) }, (_, j) =>
+          runBatch(start + j, earlier).catch(error => {
+            if (!stop.signal.aborted) stop.abort(error);
+            throw error;
+          }));
+        const results = await Promise.allSettled(wave);
+        signal.throwIfAborted();
+        for (const result of results) questions.push(...result.value);
       }
       return questions;
     },
@@ -568,7 +619,7 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
   if (!apiKey) throw new StudyError(503, 'مفتاح Gemini غير مضبوط على السيرفر.');
   const model = options.model || getGeminiModel(mode);
   const timeoutMs = options.timeoutMs || TIMEOUT_MS;
-  const taskLabel = options.task === 'audio-script' ? ' task=audio-script' : '';
+  const taskLabel = options.task === 'audio-script' ? ' task=audio-script' : options.batch ? ` batch=${options.batch}` : '';
   const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let result;
