@@ -1085,3 +1085,55 @@ test('Gemini 3.6 exam allows 120s sequential attempts without changing its quiz 
   assert.deepEqual(await generateStudy('questions', { image }), questions.questions);
   assert.deepEqual(budgets, [120_000,120_000,55_000]);
 });
+
+
+test('Helium exam expands token budget and limits thinking without changing shared quiz or other models', async t => {
+  await questionFallbackFixture(t);
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-helium';
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body);
+    const model = requestedModel(url);
+    requests.push({ model, config: body.generationConfig });
+    return mockResult(body.systemInstruction.parts[0].text.includes('university exam author') ? examReply(body) : questions);
+  });
+  const result = await buildExam(examInput('mixed', 5));
+  assert.equal(result.data.length, 5);
+  assert.equal(requests[0].model, 'gemini-helium');
+  assert.equal(requests[0].config.maxOutputTokens, 8192);
+  assert.deepEqual(requests[0].config.thinkingConfig, { thinkingLevel: 'LOW' });
+  await generateStudy('questions', { image });
+  assert.equal(requests[1].model, 'gemini-helium');
+  assert.equal(requests[1].config.maxOutputTokens, 4096);
+  assert.equal(requests[1].config.thinkingConfig, undefined);
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.6-flash';
+  await buildExam(examInput('easy', 5));
+  assert.equal(requests[2].model, 'gemini-3.6-flash');
+  assert.equal(requests[2].config.maxOutputTokens, 8192);
+  assert.equal(requests[2].config.thinkingConfig, undefined);
+  assert.equal((await buildExam(examInput('mixed', 5))).cache, 'HIT');
+  assert.equal(requests.length, 3);
+});
+
+test('exam logs thought token count and MAX_TOKENS without caching incomplete results or response content', async t => {
+  const dir = await questionFallbackFixture(t);
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-helium';
+  const log = t.mock.method(console, 'log', () => {});
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    if (calls === 1) return mockResult(examReply(JSON.parse(options.body)));
+    return { ok: true, json: async () => ({
+      candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'private-generated-content' }] } }],
+      usageMetadata: { promptTokenCount: 13676, thoughtsTokenCount: 8192, totalTokenCount: 21868 },
+    }) };
+  });
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  const logs = log.mock.calls.map(call => call.arguments.join(' ')).join('\n');
+  assert.match(logs, /max_output_tokens=8192 thinking_level=LOW/);
+  assert.match(logs, /thoughts_tokens=8192 finish_reason=MAX_TOKENS/);
+  assert.match(logs, /finish_reason=STOP/);
+  assert.doesNotMatch(logs, /private-generated-content/);
+  assert.equal(calls, 2);
+  assert.deepEqual(await readdir(dir), []);
+});
