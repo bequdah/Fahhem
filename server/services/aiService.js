@@ -575,11 +575,17 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
   const model = options.model || getGeminiModel(mode);
   const timeoutMs = options.timeoutMs || TIMEOUT_MS;
   const taskLabel = options.task === 'audio-script' ? ' task=audio-script' : '';
+  const isExam = mode === 'exam';
+  const maxOutputTokens = mode === 'explain' || isExam ? 8192 : 4096;
+  // Helium defaults to high thinking. Limit only its exam requests, not quizzes
+  // or unknown/older models that may reject the thinkingLevel parameter.
+  const thinkingLevel = isExam && model === 'gemini-helium' ? 'LOW' : null;
+  const examConfigLabel = isExam ? ` max_output_tokens=${maxOutputTokens} thinking_level=${thinkingLevel || 'default'}` : '';
   const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let result;
   const started = Date.now();
-  console.log(`[gemini] start mode=${mode}${taskLabel} model=${model} timeout_ms=${timeoutMs}`);
+  console.log(`[gemini] start mode=${mode}${taskLabel} model=${model} timeout_ms=${timeoutMs}${examConfigLabel}`);
   try {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -590,7 +596,8 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
           systemInstruction: { parts: [{ text: instruction }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.2, maxOutputTokens: mode === 'explain' ? 8192 : 4096,
+            temperature: 0.2, maxOutputTokens,
+            ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
             responseMimeType: 'application/json', responseSchema: schema,
           },
         }),
@@ -626,8 +633,13 @@ export async function requestGemini(mode, parts, instruction, schema, signal, op
     throw new StudyError(502, 'تعذر الاتصال بخدمة Gemini. حاول مرة ثانية.');
   }
   const usage = result?.usageMetadata;
-  console.log(`[gemini] mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started} input_tokens=${usage?.promptTokenCount ?? '?'} output_tokens=${usage?.candidatesTokenCount ?? '?'} total_tokens=${usage?.totalTokenCount ?? '?'}`);
   const candidate = result?.candidates?.[0];
+  // Only log token counts and the provider enum, never generated text or thoughts.
+  const finishReason = typeof candidate?.finishReason === 'string' && /^[A-Z_]{1,40}$/.test(candidate.finishReason)
+    ? candidate.finishReason : 'UNKNOWN';
+  const thoughtTokens = Number.isSafeInteger(usage?.thoughtsTokenCount) ? usage.thoughtsTokenCount : '?';
+  const examResultLabel = isExam ? ` thoughts_tokens=${thoughtTokens} finish_reason=${finishReason}` : '';
+  console.log(`[gemini] mode=${mode}${taskLabel} model=${model} duration_ms=${Date.now() - started} input_tokens=${usage?.promptTokenCount ?? '?'} output_tokens=${usage?.candidatesTokenCount ?? '?'} total_tokens=${usage?.totalTokenCount ?? '?'}${examResultLabel}`);
   if (!candidate || (candidate.finishReason && candidate.finishReason !== 'STOP')) throw invalidResult();
   const raw = candidate.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('').trim();
   let parsed;
