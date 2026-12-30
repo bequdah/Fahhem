@@ -896,3 +896,161 @@ test('Ask Faheem preserves source flags in conversation and rejects malformed fl
   await assert.rejects(askSlide({ ...input, history: [{ ...history[0], usesOutsideKnowledge: 'true' }] }), { status: 400 });
   assert.equal(mock.mock.callCount(), before);
 });
+
+async function questionFallbackFixture(t) {
+  const directory = await tempCache(t);
+  const keys = ['GEMINI_QUESTIONS_MODEL', 'GEMINI_QUESTIONS_FALLBACK_MODEL'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.5-flash';
+  delete process.env.GEMINI_QUESTIONS_FALLBACK_MODEL;
+  t.after(() => {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  });
+  return directory;
+}
+
+test('quiz recovers from a 503 with one switch, unchanged request, cache identity and quota', async t => {
+  await questionFallbackFixture(t);
+  const calls = [];
+  const bodies = [];
+  let reserved = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(requestedModel(url));
+    bodies.push(JSON.parse(options.body));
+    return calls.length === 1 ? { ok: false, status: 503 } : mockResult(questions);
+  });
+  const beforeGenerate = () => reserved++;
+  const first = await studySlide('questions', { image }, undefined, undefined, beforeGenerate);
+  assert.deepEqual(first, { data: questions.questions, cache: 'MISS' });
+  assert.deepEqual(calls, ['gemini-3.5-flash','gemini-3.5-flash-lite']);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.equal(reserved, 1);
+  assert.deepEqual(await studySlide('questions', { image }, undefined, undefined, beforeGenerate), { data: questions.questions, cache: 'HIT' });
+  assert.equal(calls.length, 2);
+  assert.equal(reserved, 1);
+});
+
+test('quiz primary timeout is 20s and fallback is bounded by 35s and original 55s deadline', async t => {
+  await questionFallbackFixture(t);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const budgets = [];
+  const models = [];
+  const actualTimeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    budgets.push(ms);
+    if (budgets.length === 1) return AbortSignal.abort(new DOMException('Timeout', 'TimeoutError'));
+    return actualTimeout(ms);
+  });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    models.push(requestedModel(url));
+    if (models.length === 1) now += 20_000;
+    options.signal.throwIfAborted();
+    return mockResult(questions);
+  });
+  assert.deepEqual(await generateStudy('questions', { image }), questions.questions);
+  assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash-lite']);
+  assert.deepEqual(budgets, [20_000,35_000]);
+});
+
+test('quiz stops after second transient failure; invalid output, config errors, cancellation and off never retry', async t => {
+  const dir = await questionFallbackFixture(t);
+  const models = [];
+  let status = 503;
+  const mock = t.mock.method(globalThis, 'fetch', async url => {
+    models.push(requestedModel(url));
+    return { ok: false, status };
+  });
+  await assert.rejects(studySlide('questions', { image }), { status: 502 });
+  assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash-lite']);
+  assert.deepEqual(await readdir(dir), []);
+  status = 401;
+  await assert.rejects(generateStudy('questions', { image }), { status: 502 });
+  assert.equal(models.length, 3);
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    return mockResult({ questions: [] });
+  });
+  await assert.rejects(generateStudy('questions', { image }), { status: 502 });
+  assert.equal(models.length, 4);
+  const controller = new AbortController();
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    controller.abort();
+    return { ok: false, status: 503 };
+  });
+  await assert.rejects(generateStudy('questions', { image }, controller.signal), { name: 'AbortError' });
+  assert.equal(models.length, 5);
+  process.env.GEMINI_QUESTIONS_FALLBACK_MODEL = 'off';
+  mock.mock.mockImplementation(async url => {
+    models.push(requestedModel(url));
+    return { ok: false, status: 429 };
+  });
+  await assert.rejects(generateStudy('questions', { image }), { status: 429 });
+  assert.equal(models.length, 6);
+  assert.ok(models.slice(2).every(model => model === 'gemini-3.5-flash'));
+});
+
+test('exam keeps finished batches, retries only the failing batch, and stays on fallback for the rest', async t => {
+  await questionFallbackFixture(t);
+  process.env.GEMINI_QUESTIONS_FALLBACK_MODEL = 'custom-backup';
+  const calls = [];
+  const bodies = [];
+  let reserved = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body);
+    const label = body.contents[0].parts[0].text;
+    calls.push({ model: requestedModel(url), batch: Number(/batch (\d+) of/.exec(label)[1]) });
+    bodies.push(body);
+    if (calls.length === 2) return { ok: false, status: 503 };
+    return mockResult(examReply(body));
+  });
+  const input = examInput('mixed', 15);
+  const result = await buildExam(input, undefined, undefined, () => reserved++);
+  assert.equal(result.cache, 'MISS');
+  assert.equal(result.data.length, 15);
+  assert.deepEqual(calls, [
+    { model: 'gemini-3.5-flash', batch: 1 },
+    { model: 'gemini-3.5-flash', batch: 2 },
+    { model: 'custom-backup', batch: 2 },
+    { model: 'custom-backup', batch: 3 },
+  ]);
+  assert.deepEqual(bodies[1], bodies[2]);
+  assert.match(bodies[2].contents[0].parts[0].text, /Question for slide 1 number 1/);
+  assert.equal(result.data[0].sourceSlide, 1);
+  assert.equal(reserved, 1);
+  assert.equal((await buildExam(input, undefined, undefined, () => reserved++)).cache, 'HIT');
+  assert.equal(calls.length, 4);
+  assert.equal(reserved, 1);
+});
+
+test('exam switch cannot reset its complete deadline or return partial cached results', async t => {
+  const dir = await questionFallbackFixture(t);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const budgets = [];
+  const models = [];
+  const actualTimeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', ms => { budgets.push(ms); return actualTimeout(ms); });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    models.push(requestedModel(url));
+    const body = JSON.parse(options.body);
+    if (models.length === 1) {
+      now += 19_999;
+      return { ok: false, status: 503 };
+    }
+    if (models.length === 2) {
+      // Simulate elapsed provider/processing time within the shared deadline.
+      now += 50_000;
+      return mockResult(examReply(body));
+    }
+    return { ok: false, status: 503 };
+  });
+  await assert.rejects(buildExam(examInput()), { status: 502 });
+  assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.5-flash-lite']);
+  assert.deepEqual(budgets, [20_000,35_000,20_001]);
+  assert.deepEqual(await readdir(dir), []);
+});
