@@ -1137,3 +1137,49 @@ test('exam logs thought token count and MAX_TOKENS without caching incomplete re
   assert.equal(calls, 2);
   assert.deepEqual(await readdir(dir), []);
 });
+
+
+test('exam limits every batch to five images and questions while keeping all sampled sources', async t => {
+  await questionFallbackFixture(t);
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.5-flash-lite';
+  process.env.GEMINI_QUESTIONS_FALLBACK_MODEL = 'gemini-helium';
+  const calls = [];
+  let active = 0, reserved = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(++active, 1);
+    try {
+      assert.equal(requestedModel(url), 'gemini-3.5-flash-lite');
+      const body = JSON.parse(options.body);
+      const parts = body.contents[0].parts;
+      const numbers = parts.filter(part => /^SOURCE SLIDE /.test(part.text || '')).map(part => Number(part.text.split(' ').at(-1)));
+      const size = body.generationConfig.responseSchema.properties.questions.minItems;
+      assert.equal(parts.filter(part => part.inline_data).length, numbers.length);
+      assert.ok(numbers.length >= 1 && numbers.length <= 5);
+      assert.ok(size >= 1 && size <= 5);
+      calls.push({ numbers, size });
+      await delay(1);
+      return mockResult(examReply(body));
+    } finally { active--; }
+  });
+  for (const [rangeLength, count, expectedBatches] of [[30, 5, 2], [30, 10, 4], [30, 15, 6], [30, 20, 6], [30, 30, 6], [10, 10, 2], [4, 15, 3], [1, 5, 1]]) {
+    const sampleCount = Math.min(rangeLength, count * 2, 30);
+    const slides = Array.from({ length: sampleCount }, (_, i) => ({
+      number: sampleCount === 1 ? 1 : 1 + Math.round(i * (rangeLength - 1) / (sampleCount - 1)),
+      image, text: 'Lecture material',
+    }));
+    const input = { count, difficulty: 'mixed', range: { start: 1, end: rangeLength }, slides };
+    const before = calls.length;
+    const beforeReserved = reserved;
+    const result = await buildExam(input, undefined, undefined, () => reserved++);
+    assert.equal(result.cache, 'MISS');
+    assert.equal(result.data.length, count);
+    const batches = calls.slice(before);
+    assert.equal(batches.length, expectedBatches);
+    assert.deepEqual(batches.flatMap(batch => batch.numbers), slides.map(slide => slide.number));
+    assert.equal(batches.reduce((sum, batch) => sum + batch.size, 0), count);
+    assert.equal(reserved, beforeReserved + 1);
+    assert.equal((await buildExam(input, undefined, undefined, () => reserved++)).cache, 'HIT');
+    assert.equal(calls.length, before + expectedBatches);
+    assert.equal(reserved, beforeReserved + 1);
+  }
+});
