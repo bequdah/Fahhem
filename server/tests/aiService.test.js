@@ -1039,18 +1039,49 @@ test('exam switch cannot reset its complete deadline or return partial cached re
     models.push(requestedModel(url));
     const body = JSON.parse(options.body);
     if (models.length === 1) {
-      now += 19_999;
+      now += 119_999;
       return { ok: false, status: 503 };
     }
     if (models.length === 2) {
       // Simulate elapsed provider/processing time within the shared deadline.
-      now += 50_000;
+      now += 130_000;
       return mockResult(examReply(body));
     }
     return { ok: false, status: 503 };
   });
   await assert.rejects(buildExam(examInput()), { status: 502 });
   assert.deepEqual(models, ['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.5-flash-lite']);
-  assert.deepEqual(budgets, [20_000,35_000,20_001]);
+  assert.deepEqual(budgets, [120_000,120_000,110_001]);
   assert.deepEqual(await readdir(dir), []);
+});
+
+
+test('Gemini 3.6 exam allows 120s sequential attempts without changing its quiz timeout', async t => {
+  await questionFallbackFixture(t);
+  process.env.GEMINI_QUESTIONS_MODEL = 'gemini-3.6-flash';
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const budgets = [];
+  let active = 0;
+  const actualTimeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, 'timeout', ms => { budgets.push(ms); return actualTimeout(ms); });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(requestedModel(url), 'gemini-3.6-flash');
+    assert.equal(++active, 1);
+    try {
+      const body = JSON.parse(options.body);
+      await delay(2);
+      if (budgets.length <= 2) {
+        now += 90_000; // Longer than the previous 55s limit, shorter than 120s.
+        return mockResult(examReply(body));
+      }
+      return mockResult(questions);
+    } finally { active--; }
+  });
+  const result = await buildExam(examInput());
+  assert.equal(result.data.length, 10);
+  assert.equal(result.cache, 'MISS');
+  assert.deepEqual(budgets, [120_000,120_000]);
+  assert.deepEqual(await generateStudy('questions', { image }), questions.questions);
+  assert.deepEqual(budgets, [120_000,120_000,55_000]);
 });
