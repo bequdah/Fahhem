@@ -1,3 +1,4 @@
+import { markStudyMath } from "./studyMath.js";
 import { lazy, Suspense } from 'react';
 
 // Load the math engine only when a study response actually contains math.
@@ -9,7 +10,7 @@ const mathPattern = /(?<!\\)(\\\([\s\S]*?(?<!\\)\\\)|\\\[[\s\S]*?(?<!\\)\\\])/g;
 const englishPattern = /([A-Za-z0-9]+(?:[ \t./_‑–-]+[A-Za-z0-9]+)*(?:\+\+|#)?)/g;
 
 export default function StudyText({ text, highlightEnglish = false }) {
-  return text.split(mathPattern).map((part, index) => {
+  return markStudyMath(text).split(mathPattern).map((part, index) => {
     if (index % 2 === 1) {
       return (
         <Suspense key={index} fallback={<bdi dir="ltr" aria-label="Formatting equation">…</bdi>}>
